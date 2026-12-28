@@ -577,7 +577,7 @@
     d.className = 'popup ' + (kind || 'normal');
     d.textContent = text;
     d.style.marginLeft = (Math.random() * 68 - 34) + 'px';
-    d.style.bottom = 'calc(100% - 6px + ' + Math.round(Math.random() * 26) + 'px)';
+    d.style.bottom = 'calc(100% + ' + (34 + Math.round(Math.random() * 8)) + 'px)';
     el.appendChild(d);
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
   }

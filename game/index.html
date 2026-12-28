@@ -26,19 +26,20 @@
 
   <!-- ② 중앙 전투 창 -->
   <main id="battle" aria-label="전투 창 (탭하면 공격)">
-    <div class="bg-orb" aria-hidden="true"></div>
-    <div class="bg-moon" aria-hidden="true"></div>
+    <div class="bg-tiles" aria-hidden="true"></div>
+    <div class="bg-veil" aria-hidden="true"></div>
     <div class="bg-mist" aria-hidden="true"></div>
     <div class="bg-dust" aria-hidden="true"></div>
 
     <div class="fighters">
-      <div class="ground" aria-hidden="true"></div>
       <div class="fighter hero" id="heroFighter">
-        <div class="nameplate">
-          <span class="who">기사</span>
-          <span class="hptext" id="heroHpText">100/100</span>
+        <div class="unit-tag">
+          <div class="nameplate">
+            <span class="who">기사</span>
+            <span class="hptext" id="heroHpText">100/100</span>
+          </div>
+          <div class="hpbar hero-hp"><i id="heroHpFill" style="width:100%"></i></div>
         </div>
-        <div class="hpbar hero-hp"><i id="heroHpFill" style="width:100%"></i></div>
         <div class="sprite-wrap" id="heroSpriteWrap">
           <div class="shadow" aria-hidden="true"></div>
           <div class="sprite" id="heroSprite"></div>
@@ -46,11 +47,13 @@
       </div>
 
       <div class="fighter monster" id="monFighter">
-        <div class="nameplate">
-          <span class="who" id="monName">슬라임</span>
-          <span class="hptext" id="monHpText">45/45</span>
+        <div class="unit-tag">
+          <div class="nameplate">
+            <span class="who" id="monName">슬라임</span>
+            <span class="hptext" id="monHpText">45/45</span>
+          </div>
+          <div class="hpbar mon-hp"><i id="monHpFill" style="width:100%"></i></div>
         </div>
-        <div class="hpbar mon-hp"><i id="monHpFill" style="width:100%"></i></div>
         <div class="sprite-wrap" id="monSpriteWrap">
           <div class="shadow" aria-hidden="true"></div>
           <div class="sprite" id="monSprite"></div>
@@ -61,8 +64,10 @@
 
     <div class="battle-controls">
       <button type="button" id="autoBtn" class="btn auto on" aria-pressed="true">자동 사냥 ON</button>
-      <button type="button" id="captureBtn" class="btn capture" disabled>포획 시도</button>
-      <span class="capture-hint" id="captureHint">30% 이하 가능</span>
+      <button type="button" id="captureBtn" class="btn capture" disabled>
+        <span class="cap-label">포획 시도</span>
+        <span class="capture-hint" id="captureHint">30% 이하 가능</span>
+      </button>
     </div>
 
     <ul id="battleLog" aria-live="polite"></ul>
