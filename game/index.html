@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d17">
-<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.02)">
-<title>다크 스토리 RPG · Ch.02</title>
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.03)">
+<title>다크 스토리 RPG · Ch.03</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -34,6 +34,8 @@
     <div class="bg-dust" aria-hidden="true"></div>
 
     <div class="fighters">
+      <!-- Ch.03: 편성된 동료(최대 2마리)가 기사 뒤/옆에 서는 레이어. .fighters 안, 기사(z1)보다 아래(z0) -->
+      <div id="allyLayer" aria-hidden="true"></div>
       <div class="fighter hero" id="heroFighter">
         <div class="unit-tag">
           <div class="nameplate">

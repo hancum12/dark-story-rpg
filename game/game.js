@@ -18,7 +18,7 @@
 
   var TICK = 100;                 // 게임 루프 간격(ms)
   var AUTO_INTERVAL = 1300;       // 자동 사냥 공격 간격
-  var COMP_INTERVAL = 2400;       // 동료 공격 간격
+  var COMP_INTERVALS = [2600, 3300]; // Ch.03: 동료 공격 주기 — 슬롯별로 다르게(2.6초·3.3초) 해 동시 겹침 방지
   var MP_REGEN = 1200;            // MP 1 회복 간격
   var RESPAWN_DELAY = 1400;       // 몬스터 재등장
   var CAPTURE_LINE = 0.3;         // 포획 가능 HP 비율
@@ -59,6 +59,7 @@
     acc: { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 },
     cds: {},
     compAcc: {},
+    engaged: false,   // Ch.03: 이번 몬스터와 교전 중인가(수동 공격 한 번 이상) — 자동 사냥 중이면 항상 true
     lastTap: 0,
     dead: false
   };
@@ -152,9 +153,18 @@
     d.exp = Math.max(0, Math.floor(d.exp) || 0);
     d.gold = Math.max(0, Math.floor(d.gold) || 0);
     d.bag = Array.isArray(d.bag) ? d.bag.filter(function (s) { return s && ITEMS[s.id] && s.qty > 0; }) : [];
-    d.companions = Array.isArray(d.companions) ? d.companions.filter(function (c) { return c && c.uid && MONSTERS[c.monsterId]; }) : [];
-    d.party = Array.isArray(d.party) ? d.party.filter(function (uid) {
-      return d.companions.some(function (c) { return c.uid === uid; });
+    d.companions = Array.isArray(d.companions) ? d.companions.filter(function (c) { return c && c.uid && MONSTERS[c.monsterId]; }).map(function (c) {
+      /* Ch.03: 이름·공격력·레벨이 빠진 옛 저장값도 기본값으로 되살린다 */
+      return {
+        uid: String(c.uid),
+        monsterId: c.monsterId,
+        name: c.name || MONSTERS[c.monsterId].name,
+        atk: Math.max(1, Math.floor(c.atk) || Math.round(MONSTERS[c.monsterId].atk * 0.8)),
+        lv: Math.max(1, Math.floor(c.lv) || 1)
+      };
+    }) : [];
+    d.party = Array.isArray(d.party) ? d.party.filter(function (uid, i, arr) {
+      return arr.indexOf(uid) === i && d.companions.some(function (c) { return c.uid === uid; });
     }).slice(0, 2) : [];
     d.equipped = (d.equipped && typeof d.equipped === 'object') ? d.equipped : { weapon: null, armor: null };
     ['weapon', 'armor'].forEach(function (slot) {
@@ -184,6 +194,8 @@
     RT.acc.mon = 0;
     RT.acc.player = 0;
     RT.acc.respawn = 0;
+    RT.engaged = false;   // Ch.03: 새 몬스터 — 수동 공격으로 교전을 시작해야 동료가 달려든다
+    RT.compAcc = {};      // 동료 공격 타이머도 새 몬스터와 함께 초기화
     renderMonster(true);
     if (def.elite) pushLog(def.name + '이(가) 모습을 드러냈다. 강적이다!', 'warn');
   }
@@ -195,6 +207,7 @@
     var now = Date.now();
     if (now - (RT.lastTap || 0) < 280) return;
     RT.lastTap = now;
+    RT.engaged = true;   // Ch.03: 플레이어가 수동 공격하면 동료들도 함께 달려든다
     var st = stats();
     RT.acc.player = 0;
     lunge('hero');
@@ -232,6 +245,7 @@
     dropLoot(def);
     RT.monster = null;
     RT.acc.respawn = RESPAWN_DELAY;
+    RT.engaged = false;   /* Ch.03: 새 몬스터와는 다시 교전 시작(수동 공격)이 필요 */
     var el = $('monSprite');
     el.classList.add('dead');
     renderBars();
@@ -287,11 +301,32 @@
     if (S.hp <= 0) onHeroDown();
   }
 
-  function companionAttack(c) {
+  /* Ch.03: 동료 공격 — 런지 모션 + [동료] 로그 + 민트색 미니 데미지 팝업 */
+  function companionAttack(c, slot) {
     var m = RT.monster;
     if (!m || RT.dead) return;
+    allyLunge(c.uid);
     var dmg = Math.max(1, Math.round(c.atk * (0.85 + Math.random() * 0.3) - m.def.def * 0.5));
+    pushLog('[동료] ' + withSubjectParticle(c.name) + ' ' + dmg + ' 데미지!', 'comp');
     damageMonster(dmg, 'comp', String(dmg), true);
+  }
+
+  /* 받침 유무에 따라 '이' 또는 '가'를 붙인다 — 슬라임이 / 늑대가 */
+  function withSubjectParticle(name) {
+    var s = String(name || '');
+    if (!s) return '';
+    var code = s.charCodeAt(s.length - 1);
+    if (code < 0xAC00 || code > 0xD7A3) return s + '이(가)';
+    return s + ((code - 0xAC00) % 28 > 0 ? '이' : '가');
+  }
+
+  function allyLunge(uid) {
+    var el = document.querySelector('.ally-unit[data-uid="' + uid + '"]');
+    if (!el) return;
+    el.classList.remove('attack');
+    void el.offsetWidth;
+    el.classList.add('attack');
+    setTimeout(function () { el.classList.remove('attack'); }, 380);
   }
 
   function gainExp(n) {
@@ -309,7 +344,7 @@
       toast('레벨 업! Lv.' + S.level);
     }
     if (levels > 0) renderAll();
-    else renderVitals();
+    else { renderTop(); renderVitals(); }   /* Ch.03: 동료 막타로 처치해도 골드 칩이 바로 반영된다 */
   }
 
   function onHeroDown() {
@@ -433,6 +468,7 @@
       pushLog('치유의 숨결 — HP +' + amount, 'heal');
     } else {
       var m = RT.monster;
+      RT.engaged = true;   // Ch.03: 공격 스킬을 쓰면 동료들도 함께 달려든다
       lunge('hero');
       var crit = Math.random() < (CRIT_CHANCE + st.fx.crit);
       var mult = sk.mult * (sk.id === 'flame' ? (1 + st.fx.fire) : 1);
@@ -457,6 +493,7 @@
   function renderAll() {
     renderTop();
     renderBars();
+    renderAllies();
     renderVitals();
     updateSkills();
     renderLog();
@@ -512,6 +549,26 @@
     }
   }
 
+  /* Ch.03: 편성된 동료(최대 2마리)를 전투 창 기사 옆(기사·몬스터 사이)에 32×32 스프라이트로 그린다 */
+  function renderAllies() {
+    var layer = $('allyLayer');
+    if (!layer) return;
+    var st = stats();
+    var party = st.party.slice(0, 2);
+    var sig = party.map(function (c) { return c.uid + ':' + c.monsterId; }).join('|');
+    if (layer.getAttribute('data-sig') === sig) return;   /* 같은 편성이면 호흡 애니메이션을 끊지 않는다 */
+    layer.setAttribute('data-sig', sig);
+    layer.innerHTML = party.map(function (c, slot) {
+      var def = MONSTERS[c.monsterId];
+      return (
+        '<div class="ally-unit slot-' + slot + '" data-uid="' + escapeHtml(c.uid) + '" data-monster="' + c.monsterId + '">' +
+        '<div class="shadow" aria-hidden="true"></div>' +
+        '<div class="ally-sprite">' + DS.spriteSvg(def.sprite) + '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
   function renderVitals() {
     var st = stats();
     var hpPct = clamp((S.hp / st.maxHp) * 100, 0, 100);
@@ -555,8 +612,8 @@
       var nomp = S.mp < sk.mp;
       if (cooling) {
         numEl.style.display = 'flex';
-        /* Ch.02: 0.1초 단위로 부드럽게 줄어드는 남은 쿨타임 숫자 */
-        numEl.textContent = (rem / 1000).toFixed(1);
+        /* Ch.02-Fix: 스킬명·MP는 숨기고(..cooling) 남은 시간만 '7.6s' 형태로 중앙에 선명하게 */
+        numEl.textContent = (rem / 1000).toFixed(1) + 's';
       } else {
         numEl.style.display = 'none';
       }
@@ -817,7 +874,7 @@
       '<div class="card" style="margin-bottom:7px">' +
       '<div class="card-title"><span>파티 편성 ' + S.party.length + '/2</span>' +
       '<span class="tag">공격력 보너스 +' + st.partyBonus + '</span></div>' +
-      '<div class="card-desc">동행한 마수는 공격력의 절반만큼 내 공격력을 올려 주고, 2.4초마다 스스로 공격한다.</div>' +
+      '<div class="card-desc">편성한 동료는 전투 창 기사 옆에 나란히 서서, 슬롯마다 2.6초·3.3초 간격으로 스스로 몬스터를 공격한다. 동료의 공격력 절반만큼은 내 공격력에도 더해진다.</div>' +
       '</div>';
 
     if (!S.companions.length) {
@@ -1009,6 +1066,7 @@
     RT.monster = null;
     RT.cds = {};
     RT.compAcc = {};
+    RT.engaged = false;
     RT.dead = false;
     RT.acc = { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 };
     $('heroSprite').classList.remove('dead');
@@ -1037,11 +1095,15 @@
       }
 
       if (RT.monster) {
-        st.party.forEach(function (c) {
-          var t = (RT.compAcc[c.uid] || 0) + dt;
-          if (t >= COMP_INTERVAL) { t = 0; companionAttack(c); }
-          RT.compAcc[c.uid] = t;
-        });
+        /* Ch.03: 자동 사냥 중이거나 플레이어가 수동 공격한 교전에서만 동료가 공격한다 */
+        if (S.auto || RT.engaged) {
+          st.party.forEach(function (c, slot) {
+            var iv = COMP_INTERVALS[slot] || COMP_INTERVALS[COMP_INTERVALS.length - 1];
+            var t = (RT.compAcc[c.uid] || 0) + dt;
+            if (t >= iv) { t = 0; companionAttack(c, slot); }
+            RT.compAcc[c.uid] = t;
+          });
+        }
 
         if (RT.monster && S.auto) {
           RT.acc.player += dt;

@@ -14,6 +14,10 @@
 
 <sub>▲ Ch.02 전투 손맛 강화 — 치명타 `98!` 팝업, 대각선 화염 참격과 불티, 금색 `[CRIT]` 로그, `쿨타임 7.6` 배지 (390×844, 모바일 세로형)</sub>
 
+![Ch.03 동료 참전 · 쿨타임 수정 미리보기](assets/ch03-companion-preview.png)
+
+<sub>▲ Ch.03 동료 파티 전투 참전 · 쿨타임 겹침 수정 — 기사 옆에 나란히 선 슬라임·숲 늑대, 민트색 미니 데미지 `3`, `[동료] 슬라임이 3 데미지!` 로그, 겹침 없이 정중앙에 뜨는 `6.6s` 쿨타임 (390×844, 모바일 세로형)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -80,7 +84,8 @@ dark-story-rpg/
 │   └── game.js        전투 루프·포획·가방·localStorage 저장
 └── assets/        ← 캡처 이미지와 도트 리소스
     ├── ch01-mobile-preview.png   1장 모바일 화면 캡처
-    └── ch02-crit-preview.png     2장 치명타·화염 베기 화면 캡처
+    ├── ch02-crit-preview.png     2장 치명타·화염 베기 화면 캡처
+    └── ch03-companion-preview.png 3장 동료 참전·쿨타임 수정 화면 캡처
 ```
 
 ### 저장소 운영 규칙
@@ -102,15 +107,16 @@ dark-story-rpg/
 | **Ch.00** | 프롤로그 — 프로젝트 시작과 저장소 세팅 | ✅ 완료 | [chapter-00.md](book/chapter-00.md) | [devlog-00.md](book/devlog-00.md) |
 | **Ch.01** | 1장 — 첫 번째 동작 버전 (전투·포획·5탭·자동 저장) | ✅ 완료 | [chapter-01.md](book/chapter-01.md) | [devlog-01.md](book/devlog-01.md) |
 | **Ch.02** | 2장 — 전투 손맛 강화 (배경 대비·치명타·스킬 이펙트·전투 창 전용 셰이크·쿨타임/MP 피드백) | ✅ 완료 | [chapter-02.md](book/chapter-02.md) | [devlog-02.md](book/devlog-02.md) |
+| **Ch.03** | 3장 — 동료 파티 전투 참전 (쿨타임 겹침 수정 `Ch.02-Fix`·동료 2마리 배치·자동 공격·미니 팝업·`[동료]` 로그·편성 즉시 반영·저장 복원) | ✅ 완료 | [chapter-03.md](book/chapter-03.md) | [devlog-03.md](book/devlog-03.md) |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) 순서로 읽습니다.
-- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md)에 쌓입니다.
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) 순서로 읽습니다.
+- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md)에 쌓입니다.
 
-### 게임 실행 (Ch.02부터 플레이 가능)
+### 게임 실행 (Ch.03부터 플레이 가능)
 
 빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
 
@@ -131,11 +137,13 @@ dark-story-rpg/
 | 자동으로 사냥 | `[자동 사냥 ON]` 상태로 둔다 (기본 ON) |
 | 직접 때리기 | 전투 창을 탭 (0.28초 연타 제한) |
 | 마수 포획 | 몬스터 HP를 30% 이하로 만든 뒤 금빛 `[포획 시도]` |
-| 스킬 사용 | 하단 `강타`·`화염 베기`·`치유의 숨결` |
+| 동료 참전 | `[동료]` 탭에서 편성(최대 2마리) — 전투 창 기사 옆에 서서 2.6초·3.3초마다 스스로 공격 |
+| 스킬 사용 | 하단 `강타`·`화염 베기`·`치유의 숨결` (쿨타임 중에는 남은 초만 정중앙에 표시) |
 | 지역 이동·가방·동료·장비·설정 | 최하단 5개 탭 |
 
 ### 저장
 
 - 모든 진행 데이터는 브라우저 `localStorage`의 **`dark_story_rpg_save_v1`** 키에 자동 저장됩니다.
+- 보유 동료(`companions`)와 파티 편성(`party`, 최대 2마리)도 함께 저장되어 새로고침 후에도 전투 화면에 그대로 복원됩니다.
 - 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·수동 저장 시 즉시, 그 외에는 5초마다 저장됩니다.
 - 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않습니다.

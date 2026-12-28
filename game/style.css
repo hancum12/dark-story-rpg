@@ -541,7 +541,21 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   65% { opacity: 1; transform: translate(-50%, -10px) scale(1.03); }
   100% { opacity: 0; transform: translate(-50%, -30px) scale(.95); }
 }
-.popup.comp { color: #7fe3e0; font-size: 14px; }
+.popup.comp {
+  /* Ch.03: 동료의 미니 데미지 — 일반/크리와 구분되는 민트·하늘 톤의 작은 숫자 */
+  color: #7fe3e0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-shadow: 0 1px 0 #04363a, 0 0 8px rgba(110, 235, 240, .85);
+  animation: compPop .82s cubic-bezier(.2, .8, .3, 1) forwards;
+}
+@keyframes compPop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.6); }
+  20% { opacity: 1; transform: translate(-50%, -2px) scale(1.08); }
+  60% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -18px) scale(.92); }
+}
 /* Ch.02: 치유 숫자 — 초록빛 큰 글씨 + ' HP' 꼬리표로 회복임을 명확히 */
 .popup.heal {
   color: #86ffb8;
@@ -687,6 +701,55 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   text-shadow: 0 0 6px rgba(255, 150, 40, .6);
 }
 #battleLog li.heal { color: #8dffbe; }
+#battleLog li.comp { color: #7fe3e0; }
+
+/* ---------------- Ch.03: 동료 파티 전투 참전 ---------------- */
+/* 편성된 동료(최대 2마리)가 기사 옆(기사·몬스터 사이 빈 기둥의 중앙)에 작은 32×32 스프라이트로 나란히 선다 */
+#allyLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;              /* .fighter(z-index 1)보다 아래 → 기사 뒤에 그려진다 */
+  pointer-events: none;
+}
+.ally-unit {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  /* 기사·몬스터와 같은 발밑 라인( fighters 안쪽 아래 2px ) — 두 캐릭터 사이 빈 기둥의 중앙에 나란히 */
+  bottom: 2px;
+}
+.ally-unit.slot-0 { left: 50%; margin-left: -33px; }
+.ally-unit.slot-1 { left: 50%; margin-left: 1px; }
+.ally-unit .shadow {
+  bottom: -2px;
+  width: 84%;
+  height: 7px;
+  animation-duration: 3.4s;
+}
+.ally-unit .ally-sprite {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .6));
+}
+.ally-unit .ally-sprite svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  animation: breathe 3.4s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+.ally-unit.slot-1 .ally-sprite svg { animation-delay: -1.3s; }
+.ally-unit.slot-1 .shadow { animation-delay: -1.3s; }
+/* 동료 공격 — 제자리에서 몬스터 쪽(오른쪽)으로 짧게 튀어나갔다 돌아온다 */
+.ally-unit.attack .ally-sprite svg { animation: allyLunge .36s ease-out 1; }
+@keyframes allyLunge {
+  0% { transform: translate(0, 0) scale(1); }
+  35% { transform: translate(42%, -20%) scale(1.08); }
+  65% { transform: translate(26%, -8%) scale(1.04); }
+  100% { transform: translate(0, 0) scale(1); }
+}
 
 /* ---------------- ③ 상태 바 + 스킬 ---------------- */
 #statusbar {
@@ -776,25 +839,28 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .2px;
   font-variant-numeric: tabular-nums;
-  color: #ffe6a8;
-  text-shadow: 0 1px 0 #000, 0 0 8px rgba(255, 200, 110, .45);
+  color: #ffedb8;
+  text-shadow: 0 1px 0 #000, 0 0 10px rgba(255, 205, 115, .65);
   pointer-events: none;
   z-index: 2;
 }
 .skill.flash { animation: skillFlash .35s ease-out; }
 
 /* Ch.02: 쿨타임 중 · MP 부족 시 명확한 비활성 톤 (누르면 안내 토스트는 그대로 유지) */
+/* Ch.02-Fix: 쿨타임 중에는 스킬명/MP를 opacity:0으로 숨기고, 어두운 오버레이 중앙에 남은 시간(7.6s)만 선명하게 */
 .skill.cooling {
-  border-color: #332c4a;
+  border-color: #3a3352;
   background: linear-gradient(180deg, #1a1626, #100d19);
-  filter: saturate(.45) brightness(.74);
   cursor: default;
 }
-.skill.cooling .sname { color: #9a92ab; }
-.skill.cooling .smeta { color: #6f6882; }
-.skill.cooling .smeta .mp { color: #5f7fae; }
+.skill.cooling .sname,
+.skill.cooling .smeta { opacity: 0; }
+.skill.cooling .cd { background: rgba(4, 3, 9, .8); }
+.skill.cooling .cdnum { color: #ffe9b0; }
 .skill.nomp {
   border-color: #4a2c3c;
   background: linear-gradient(180deg, #1b1420, #110c14);
@@ -817,21 +883,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   border: 1px solid #6d2b3d;
   z-index: 3;
 }
-.skill.cooling::after {
-  content: "쿨타임";
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  padding: 1px 3px;
-  font-size: 8px;
-  line-height: 1.2;
-  letter-spacing: 0;
-  color: #c9c2dc;
-  background: rgba(20, 17, 32, .85);
-  border: 1px solid #3a3352;
-  z-index: 3;
-}
-.skill.cooling.nomp::after { content: "쿨타임"; color: #c9c2dc; background: rgba(20, 17, 32, .85); border-color: #3a3352; }
+/* 쿨타임 중에는 필터로 숫자까지 어두워지지 않게 필터를 끄고, 상단 "쿨타임" 배지도 뺀다 */
+.skill.cooling,
+.skill.cooling.nomp { filter: none; }
+.skill.cooling::after,
+.skill.cooling.nomp::after { content: none; }
 @keyframes skillFlash {
   0% { box-shadow: 0 0 0 2px rgba(255, 226, 150, .9), 0 0 24px rgba(255, 210, 120, .6); }
   100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 0 #08060d; }
