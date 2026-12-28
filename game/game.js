@@ -23,6 +23,9 @@
   var RESPAWN_DELAY = 1400;       // 몬스터 재등장
   var CAPTURE_LINE = 0.3;         // 포획 가능 HP 비율
   var AUTOSAVE_INTERVAL = 5000;
+  var CRIT_CHANCE = 0.15;         // Ch.02: 기본 치명타 확률 15% (기본 공격·스킬 공통)
+  var CRIT_MULT = 1.6;            // Ch.02: 치명타 배율 1.6배 (기본 공격·스킬 공통)
+  var BATTLE_SHAKE_MS = 120;      // Ch.02: 전투 창 전용 셰이크 지속(80~140ms)
 
   var $ = function (id) { return document.getElementById(id); };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
@@ -195,11 +198,17 @@
     var st = stats();
     RT.acc.player = 0;
     lunge('hero');
-    var crit = Math.random() < (0.12 + st.fx.crit);
-    var raw = st.atk * (0.9 + Math.random() * 0.22) * (crit ? 1.85 : 1);
+    var crit = Math.random() < (CRIT_CHANCE + st.fx.crit);
+    var raw = st.atk * (0.9 + Math.random() * 0.22) * (crit ? CRIT_MULT : 1);
     var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
-    damageMonster(dmg, crit ? 'crit' : 'normal', crit ? '치명타! ' + dmg : String(dmg));
-    pushLog(m.def.name + '에게 ' + dmg + ' 데미지!' + (crit ? ' (치명타)' : ''));
+    if (crit) {
+      pushLog('[CRIT] ' + m.def.name + '에게 ' + dmg + ' 데미지!', 'crit');
+      battleShake();
+      damageMonster(dmg, 'crit', dmg + '!');
+    } else {
+      pushLog(m.def.name + '에게 ' + dmg + ' 데미지!');
+      damageMonster(dmg, 'normal', String(dmg));
+    }
   }
 
   function damageMonster(dmg, kind, text, quietLog) {
@@ -394,7 +403,10 @@
     if (RT.dead) return;
     var sk = SKILLS.filter(function (s) { return s.id === id; })[0];
     if (!sk) return;
-    if ((RT.cds[id] || 0) > 0) return;
+    if ((RT.cds[id] || 0) > 0) {
+      toast('쿨타임 중이다 (' + (RT.cds[id] / 1000).toFixed(1) + '초 남음)');
+      return;
+    }
     var st = stats();
     if (sk.type === 'damage' && !RT.monster) {
       toast('공격할 대상이 없다');
@@ -416,17 +428,25 @@
     if (sk.type === 'heal') {
       var amount = Math.round(st.maxHp * sk.heal * (1 + st.fx.heal));
       S.hp = Math.min(st.maxHp, S.hp + amount);
+      skillFx('heal', 'hero');
       popup('hero', '+' + amount, 'heal');
-      pushLog('치유의 숨결 — HP +' + amount);
+      pushLog('치유의 숨결 — HP +' + amount, 'heal');
     } else {
       var m = RT.monster;
       lunge('hero');
-      var crit = Math.random() < (0.12 + st.fx.crit);
+      var crit = Math.random() < (CRIT_CHANCE + st.fx.crit);
       var mult = sk.mult * (sk.id === 'flame' ? (1 + st.fx.fire) : 1);
-      var raw = st.atk * mult * (0.92 + Math.random() * 0.18) * (crit ? 1.7 : 1);
+      var raw = st.atk * mult * (0.92 + Math.random() * 0.18) * (crit ? CRIT_MULT : 1);
       var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
-      damageMonster(dmg, crit ? 'crit' : 'normal', crit ? '치명타! ' + dmg : String(dmg));
-      pushLog(sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!' + (crit ? ' (치명타)' : ''));
+      skillFx(sk.id, 'mon');
+      battleShake();
+      if (crit) {
+        pushLog('[CRIT] ' + sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!', 'crit');
+        damageMonster(dmg, 'crit', dmg + '!');
+      } else {
+        pushLog(sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!');
+        damageMonster(dmg, 'normal', String(dmg));
+      }
     }
     renderVitals();
     updateSkills();
@@ -523,7 +543,6 @@
   }
 
   function updateSkills() {
-    var st = stats();
     SKILLS.forEach(function (sk) {
       var btn = document.querySelector('[data-skill="' + sk.id + '"]');
       if (!btn) return;
@@ -532,13 +551,18 @@
       var numEl = btn.querySelector('.cdnum');
       var pct = rem > 0 ? (rem / sk.cd) * 100 : 0;
       cdEl.style.height = pct + '%';
-      if (rem > 0) {
+      var cooling = rem > 0;
+      var nomp = S.mp < sk.mp;
+      if (cooling) {
         numEl.style.display = 'flex';
-        numEl.textContent = Math.ceil(rem / 1000);
+        /* Ch.02: 0.1초 단위로 부드럽게 줄어드는 남은 쿨타임 숫자 */
+        numEl.textContent = (rem / 1000).toFixed(1);
       } else {
         numEl.style.display = 'none';
       }
-      btn.classList.toggle('nomp', S.mp < sk.mp);
+      btn.classList.toggle('cooling', cooling);
+      btn.classList.toggle('nomp', nomp);
+      btn.setAttribute('aria-disabled', (cooling || nomp || RT.dead) ? 'true' : 'false');
       btn.disabled = RT.dead;
     });
   }
@@ -572,13 +596,18 @@
 
   /* ---------------- 연출 ---------------- */
   function popup(target, text, kind) {
+    /* Ch.02: 팝업은 전용 레이어(#popupLayer, 이펙트보다 위)에 띄운다 */
+    var layer = $('popupLayer');
+    if (!layer) return;
     var el = $(target === 'mon' ? 'monSprite' : 'heroSprite');
+    var b = $('battle').getBoundingClientRect();
+    var r = el.getBoundingClientRect();
     var d = document.createElement('div');
     d.className = 'popup ' + (kind || 'normal');
     d.textContent = text;
-    d.style.marginLeft = (Math.random() * 68 - 34) + 'px';
-    d.style.bottom = 'calc(100% + ' + (34 + Math.round(Math.random() * 8)) + 'px)';
-    el.appendChild(d);
+    d.style.left = (r.left - b.left + r.width / 2 + (Math.random() * 68 - 34)) + 'px';
+    d.style.bottom = (b.bottom - r.top + 34 + Math.round(Math.random() * 8)) + 'px';
+    layer.appendChild(d);
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
   }
 
@@ -596,6 +625,88 @@
     void el.offsetWidth;
     el.classList.add('attack');
     setTimeout(function () { el.classList.remove('attack'); }, 320);
+  }
+
+  /* ---------------- Ch.02: 전투 손맛 연출 ---------------- */
+  /* 전투 창(#battle)만 120ms 미세 셰이크. 상단 바·상태 바·패널·탭 바는 건드리지 않는다. */
+  var battleShakeTimer = 0;
+  function battleShake() {
+    var el = $('battle');
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+    clearTimeout(battleShakeTimer);
+    battleShakeTimer = setTimeout(function () { el.classList.remove('shake'); }, BATTLE_SHAKE_MS + 10);
+  }
+
+  function fxCenter(el) {
+    var b = $('battle').getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2 };
+  }
+
+  function addFx(node, ttl) {
+    var layer = $('fxLayer');
+    if (!layer) return;
+    layer.appendChild(node);
+    setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, ttl || 800);
+  }
+
+  function skillFx(kind, target) {
+    var el = $(target === 'mon' ? 'monSprite' : 'heroSprite');
+    var p = fxCenter(el);
+    var box = document.createElement('div');
+    box.className = 'fx fx-' + kind;
+    box.setAttribute('data-fx', kind);
+    box.style.left = p.x + 'px';
+    box.style.top = p.y + 'px';
+
+    if (kind === 'strike') {
+      /* 강타: 짧은 타격 플래시 + 충격파 링 2겹 */
+      box.innerHTML = '<i class="fx-flash"></i><i class="fx-ring"></i><i class="fx-ring r2"></i>';
+      addFx(box, 520);
+      return;
+    }
+
+    if (kind === 'flame') {
+      /* 화염 베기: 대각선 화염 참격선 + 주황 불티 파티클 */
+      box.innerHTML =
+        '<svg class="fx-slash" viewBox="0 0 120 120" aria-hidden="true" focusable="false">' +
+        '<path class="s1" d="M14 100 Q56 12 108 20"/>' +
+        '<path class="s2" d="M20 102 Q60 22 106 26"/>' +
+        '</svg>';
+      for (var i = 0; i < 12; i++) {
+        var em = document.createElement('i');
+        em.className = 'fx-ember';
+        var ang = Math.random() * Math.PI * 2;
+        var dist = 34 + Math.random() * 46;
+        em.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+        em.style.setProperty('--dy', (Math.sin(ang) * dist - 24).toFixed(1) + 'px');
+        em.style.left = (50 + (Math.random() * 44 - 22)) + '%';
+        em.style.top = (50 + (Math.random() * 44 - 22)) + '%';
+        em.style.animationDelay = (Math.random() * 0.06).toFixed(2) + 's';
+        box.appendChild(em);
+      }
+      addFx(box, 760);
+      return;
+    }
+
+    if (kind === 'heal') {
+      /* 치유의 숨결: 초록 상승 오라 + 힐 파티클(+ 모양) */
+      box.innerHTML = '<i class="fx-heal-aura"></i>';
+      for (var j = 0; j < 10; j++) {
+        var hp = document.createElement('i');
+        hp.className = 'fx-heal-particle';
+        hp.textContent = '+';
+        hp.style.setProperty('--dx', (Math.random() * 56 - 28).toFixed(1) + 'px');
+        hp.style.setProperty('--dy', (-(52 + Math.random() * 46)).toFixed(1) + 'px');
+        hp.style.left = (28 + Math.random() * 44) + '%';
+        hp.style.animationDelay = (Math.random() * 0.14).toFixed(2) + 's';
+        box.appendChild(hp);
+      }
+      addFx(box, 940);
+      return;
+    }
   }
 
   var toastTimer = 0;

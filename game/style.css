@@ -166,6 +166,15 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 #app[data-region="undine-coast"] .bg-tiles {
   background-image: url("data:image/png;base64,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");
 }
+/* Ch.02: 바닥 타일 위에 얹는 어두운 톤 한 겹 — 기사·몬스터·데미지 숫자 대비 보정 */
+.bg-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-color: rgba(10, 14, 22, 0.28);
+}
+
 /* 가장자리 어두운 비네팅 + 상·하단 어둠 */
 .bg-veil {
   position: absolute;
@@ -351,6 +360,140 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   100% { transform: scale(1); opacity: 1; }
 }
 
+/* ---------------- Ch.02: 스킬 이펙트 레이어 (전투 창 전용) ---------------- */
+#fxLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;            /* .fighters(z2) 위, 버튼·로그(z3, 뒤에 나옴) 아래 */
+  pointer-events: none;
+  overflow: hidden;
+}
+/* 데미지 팝업은 이펙트보다 위 레이어에 뜨게 해서 숫자가 가려지지 않는다 */
+#popupLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* 강타 — 짧은 타격 플래시 + 충격파 링 */
+.fx-strike { width: 132px; height: 132px; }
+.fx-flash {
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(255, 240, 190, .75) 30%, rgba(255, 196, 90, .35) 55%, rgba(255, 160, 40, 0) 72%);
+  animation: fxFlash .22s ease-out forwards;
+}
+.fx-ring {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  border: 3px solid #ffe3a6;
+  box-shadow: 0 0 14px rgba(255, 213, 120, .85), inset 0 0 10px rgba(255, 213, 120, .45);
+  animation: fxRing .42s cubic-bezier(.15, .75, .3, 1) forwards;
+}
+.fx-ring.r2 {
+  border-color: #ffc46b;
+  animation-delay: .06s;
+  opacity: 0;
+}
+@keyframes fxFlash {
+  0% { opacity: 0; transform: scale(.35); }
+  20% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes fxRing {
+  0% { opacity: .95; transform: scale(.35); }
+  100% { opacity: 0; transform: scale(1.85); }
+}
+
+/* 화염 베기 — 대각선 화염 참격선 + 주황 불티 파티클 */
+.fx-flame { width: 156px; height: 156px; }
+.fx-slash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 8px rgba(255, 130, 30, .9)) drop-shadow(0 0 18px rgba(255, 90, 10, .55));
+  animation: fxSlash .36s cubic-bezier(.15, .8, .3, 1) forwards;
+}
+.fx-slash path { fill: none; stroke-linecap: round; }
+.fx-slash .s1 { stroke: #ff6a1a; stroke-width: 11; opacity: .9; }
+.fx-slash .s2 { stroke: #ffe7a0; stroke-width: 4.5; }
+@keyframes fxSlash {
+  0% { opacity: 0; transform: rotate(-34deg) scale(.72); }
+  15% { opacity: 1; transform: rotate(-18deg) scale(1.06); }
+  55% { opacity: 1; transform: rotate(-10deg) scale(1.1); }
+  100% { opacity: 0; transform: rotate(-4deg) scale(1.22); }
+}
+.fx-ember {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffb347;
+  box-shadow: 0 0 8px #ff8a2a, 0 0 3px #fff0b0;
+  opacity: 0;
+  animation: fxEmber .56s ease-out forwards;
+}
+@keyframes fxEmber {
+  0% { opacity: 1; transform: translate(0, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, -30px)) scale(.25); }
+}
+
+/* 치유의 숨결 — 초록 상승 오라 + 힐 파티클 */
+.fx-heal { width: 132px; height: 144px; }
+.fx-heal-aura {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 100%;
+  border-radius: 50% 50% 32% 32%;
+  background: radial-gradient(60% 55% at 50% 78%, rgba(120, 255, 180, .55) 0%, rgba(80, 230, 150, .22) 48%, rgba(60, 220, 140, 0) 74%);
+  animation: fxHealAura .7s ease-out forwards;
+}
+@keyframes fxHealAura {
+  0% { opacity: 0; transform: translateY(14px) scale(.65); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-26px) scale(1.08); }
+}
+.fx-heal-particle {
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: #a8ffcc;
+  text-shadow: 0 0 8px #58ff9e, 0 1px 0 #073d22;
+  opacity: 0;
+  animation: fxHealRise .72s ease-out forwards;
+}
+@keyframes fxHealRise {
+  0% { opacity: 0; transform: translate(0, 0) scale(.5); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, -60px)) scale(1.12); }
+}
+
+/* Ch.02: 전투 창(#battle) 전용 미세 셰이크 — 120ms, 상·하단 UI는 절대 흔들지 않는다 */
+#battle.shake { animation: battleShake 120ms linear 1; }
+@keyframes battleShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3px, 2px); }
+  40% { transform: translate(3px, -2px); }
+  60% { transform: translate(-2px, 1px); }
+  80% { transform: translate(2px, -1px); }
+}
+
 .vs {
   position: absolute;
   left: 50%;
@@ -373,16 +516,39 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   font-size: 15px;
   font-weight: 700;
   letter-spacing: .5px;
-  color: #ffe9c4;
-  text-shadow: 0 2px 0 #000, 0 0 10px currentColor;
+  color: #fff5d2; /* 일반 데미지: 흰색~연노랑 */
+  text-shadow: 0 2px 0 #000, 0 0 10px rgba(255, 245, 210, .55);
   pointer-events: none;
   z-index: 8;
   animation: popUp .92s cubic-bezier(.2, .8, .3, 1) forwards;
   white-space: nowrap;
 }
-.popup.crit { font-size: 20px; color: #ffd25e; }
+.popup.normal { color: #fff5d2; }
+/* Ch.02: 치명타 — 주황~금색 큰 글씨 + 느낌표(예: 29!) */
+.popup.crit {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #ffb52e;
+  -webkit-text-stroke: .5px #ff7a1a;
+  text-shadow: 0 2px 0 #3a1500, 0 0 10px rgba(255, 170, 40, .95), 0 0 22px rgba(255, 110, 0, .7);
+  animation: critPop .98s cubic-bezier(.2, .8, .3, 1) forwards;
+}
+@keyframes critPop {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(.5) rotate(-6deg); }
+  15% { opacity: 1; transform: translate(-50%, -4px) scale(1.28) rotate(-3deg); }
+  35% { transform: translate(-50%, -6px) scale(1) rotate(0deg); }
+  65% { opacity: 1; transform: translate(-50%, -10px) scale(1.03); }
+  100% { opacity: 0; transform: translate(-50%, -30px) scale(.95); }
+}
 .popup.comp { color: #7fe3e0; font-size: 14px; }
-.popup.heal { color: #8dffbe; }
+/* Ch.02: 치유 숫자 — 초록빛 큰 글씨 + ' HP' 꼬리표로 회복임을 명확히 */
+.popup.heal {
+  color: #86ffb8;
+  font-size: 19px;
+  text-shadow: 0 2px 0 #052b17, 0 0 10px rgba(90, 255, 160, .85);
+}
+.popup.heal::after { content: " HP"; font-size: 10px; letter-spacing: 1px; opacity: .9; }
 .popup.hurt { color: #ff7b7b; font-size: 14px; }
 .popup.cap { color: #c39bff; font-size: 16px; }
 .popup.level { color: #ffd25e; font-size: 15px; letter-spacing: 1px; }
@@ -514,6 +680,13 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 #battleLog li.cap { color: #c9a9ff; }
 #battleLog li.warn { color: #ff9a9a; }
 #battleLog li.gold { color: #f0cf8a; }
+#battleLog li.crit {
+  color: #ffb43a;
+  font-weight: 700;
+  letter-spacing: .2px;
+  text-shadow: 0 0 6px rgba(255, 150, 40, .6);
+}
+#battleLog li.heal { color: #8dffbe; }
 
 /* ---------------- ③ 상태 바 + 스킬 ---------------- */
 #statusbar {
@@ -593,7 +766,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(5, 4, 10, .74);
+  background: rgba(5, 4, 10, .72);
   pointer-events: none;
   transition: height .1s linear;
 }
@@ -604,14 +777,61 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   align-items: center;
   justify-content: center;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   color: #ffe6a8;
-  text-shadow: 0 1px 0 #000;
+  text-shadow: 0 1px 0 #000, 0 0 8px rgba(255, 200, 110, .45);
   pointer-events: none;
+  z-index: 2;
 }
-.skill.nomana { border-color: #5a3040; }
-.skill.nomana .sname { color: #b08a92; }
-.skill.nomp { border-color: #2f4a68; }
 .skill.flash { animation: skillFlash .35s ease-out; }
+
+/* Ch.02: 쿨타임 중 · MP 부족 시 명확한 비활성 톤 (누르면 안내 토스트는 그대로 유지) */
+.skill.cooling {
+  border-color: #332c4a;
+  background: linear-gradient(180deg, #1a1626, #100d19);
+  filter: saturate(.45) brightness(.74);
+  cursor: default;
+}
+.skill.cooling .sname { color: #9a92ab; }
+.skill.cooling .smeta { color: #6f6882; }
+.skill.cooling .smeta .mp { color: #5f7fae; }
+.skill.nomp {
+  border-color: #4a2c3c;
+  background: linear-gradient(180deg, #1b1420, #110c14);
+  filter: saturate(.5) brightness(.74);
+  cursor: default;
+}
+.skill.nomp .sname { color: #b08a92; }
+.skill.nomp .smeta .mp { color: #d16a82; }
+.skill.nomp::after {
+  content: "MP 부족";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  padding: 1px 3px;
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  color: #ffb3c1;
+  background: rgba(70, 20, 34, .85);
+  border: 1px solid #6d2b3d;
+  z-index: 3;
+}
+.skill.cooling::after {
+  content: "쿨타임";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  padding: 1px 3px;
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  color: #c9c2dc;
+  background: rgba(20, 17, 32, .85);
+  border: 1px solid #3a3352;
+  z-index: 3;
+}
+.skill.cooling.nomp::after { content: "쿨타임"; color: #c9c2dc; background: rgba(20, 17, 32, .85); border-color: #3a3352; }
 @keyframes skillFlash {
   0% { box-shadow: 0 0 0 2px rgba(255, 226, 150, .9), 0 0 24px rgba(255, 210, 120, .6); }
   100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 0 #08060d; }

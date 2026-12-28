@@ -10,6 +10,10 @@
 
 <sub>▲ Ch.01 프로토타입 실제 플레이 화면 (390×844, 모바일 세로형)</sub>
 
+![Ch.02 치명타 · 화염 베기 미리보기](assets/ch02-crit-preview.png)
+
+<sub>▲ Ch.02 전투 손맛 강화 — 치명타 `98!` 팝업, 대각선 화염 참격과 불티, 금색 `[CRIT]` 로그, `쿨타임 7.6` 배지 (390×844, 모바일 세로형)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -75,7 +79,8 @@ dark-story-rpg/
 │   ├── data.js        스킬·아이템·몬스터·지역·도트 스프라이트 데이터
 │   └── game.js        전투 루프·포획·가방·localStorage 저장
 └── assets/        ← 캡처 이미지와 도트 리소스
-    └── ch01-mobile-preview.png   1장 모바일 화면 캡처
+    ├── ch01-mobile-preview.png   1장 모바일 화면 캡처
+    └── ch02-crit-preview.png     2장 치명타·화염 베기 화면 캡처
 ```
 
 ### 저장소 운영 규칙
@@ -96,15 +101,16 @@ dark-story-rpg/
 |---|---|---|---|---|
 | **Ch.00** | 프롤로그 — 프로젝트 시작과 저장소 세팅 | ✅ 완료 | [chapter-00.md](book/chapter-00.md) | [devlog-00.md](book/devlog-00.md) |
 | **Ch.01** | 1장 — 첫 번째 동작 버전 (전투·포획·5탭·자동 저장) | ✅ 완료 | [chapter-01.md](book/chapter-01.md) | [devlog-01.md](book/devlog-01.md) |
+| **Ch.02** | 2장 — 전투 손맛 강화 (배경 대비·치명타·스킬 이펙트·전투 창 전용 셰이크·쿨타임/MP 피드백) | ✅ 완료 | [chapter-02.md](book/chapter-02.md) | [devlog-02.md](book/devlog-02.md) |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) 순서로 읽습니다.
-- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md)에 쌓입니다.
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) 순서로 읽습니다.
+- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md)에 쌓입니다.
 
-### 게임 실행 (Ch.01부터 플레이 가능)
+### 게임 실행 (Ch.02부터 플레이 가능)
 
 빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
 

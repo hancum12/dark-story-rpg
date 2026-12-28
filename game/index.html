@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d17">
-<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.01)">
-<title>다크 스토리 RPG · Ch.01</title>
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.02)">
+<title>다크 스토리 RPG · Ch.02</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,6 +27,8 @@
   <!-- ② 중앙 전투 창 -->
   <main id="battle" aria-label="전투 창 (탭하면 공격)">
     <div class="bg-tiles" aria-hidden="true"></div>
+    <!-- Ch.02: 바닥 타일 위에 어두운 톤 한 겹 — 캐릭터·데미지 숫자 대비 보정 -->
+    <div class="bg-dim" aria-hidden="true"></div>
     <div class="bg-veil" aria-hidden="true"></div>
     <div class="bg-mist" aria-hidden="true"></div>
     <div class="bg-dust" aria-hidden="true"></div>
@@ -61,6 +63,11 @@
       </div>
       <div class="vs" aria-hidden="true">VS</div>
     </div>
+
+    <!-- Ch.02: 스킬 이펙트 전용 레이어 — 전투 창 안에서 캐릭터 위에 그려진다 -->
+    <div id="fxLayer" aria-hidden="true"></div>
+    <!-- Ch.02: 데미지 팝업 레이어 — 이펙트보다 위에 숫자가 또렷하게 남는다 -->
+    <div id="popupLayer" aria-hidden="true"></div>
 
     <div class="battle-controls">
       <button type="button" id="autoBtn" class="btn auto on" aria-pressed="true">자동 사냥 ON</button>
