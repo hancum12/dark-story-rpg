@@ -129,12 +129,25 @@ knight: {
     '.....oPPPPo.....',
     '....oPHHHHPo....',
     '....oHHHHHHo....',
-    '....oHGooGHo....',   // 투구 틈으로 빛나는 금빛 눈
+    '....oHGooGHo....',
     '....oHHHHHHo....',
-    ...
+    '.....ohHHho.....',
+    '...oCohHHhoCo...',
+    '..oCCGGGGGGCCo..',
+    '..oChHHHHHHhCo..',
+    '..oChHGGGGHhCo..',
+    '...ohHGGGGHho...',
+    '...ohhhoohhho...',
+    '...ohdooddho....',
+    '...oddsodsdo....',
+    '..oBBBo.oBBBo...'
   ]
 }
 ```
+
+- `P`는 투구 깃과 망토의 진홍색, `H`·`h`·`d`는 갑옷의 밝은·중간·어두운 회색, `G`는 금색 장식입니다.
+- 글자판에만 있고 팔레트에 없는 **`o`는 테두리색**(`OUTLINE = '#12101a'`)으로 자동 처리됩니다. 실루엣에 1픽셀 테두리를 두르면 도트가 훨씬 또렷해집니다.
+- `....oHGooGHo....` 부분이 **투구 틈으로 빛나는 금빛 눈**입니다.
 
 이 글자판을 SVG로 바꾸는 함수가 `spriteSvg`입니다. 같은 색이 옆으로 이어지면 **사각형 하나로 합쳐서** DOM을 가볍게 만듭니다.
 
@@ -298,7 +311,7 @@ function tryCapture() {
     return;
   }
   var chance = clamp(m.def.capture + (CAPTURE_LINE - ratio) * 0.9, 0.1, 0.95);
-  ...
+  // … 아래에서 확률을 뽑아 성공하면 동료 추가, 실패하면 몬스터가 즉시 반격
 }
 ```
 
@@ -388,12 +401,17 @@ function save(manual) {
 d.bag = Array.isArray(d.bag)
   ? d.bag.filter(function (s) { return s && ITEMS[s.id] && s.qty > 0; })
   : [];
+d.companions = Array.isArray(d.companions)
+  ? d.companions.filter(function (c) { return c && c.uid && MONSTERS[c.monsterId]; })
+  : [];
 d.party = Array.isArray(d.party)
   ? d.party.filter(function (uid) {
       return d.companions.some(function (c) { return c.uid === uid; });
     }).slice(0, 2)
   : [];
 ```
+
+_(보기 쉽게 줄을 나눠 적었습니다. 판정 내용은 `game.js`의 `load()`와 같습니다.)_
 
 저장 항목은 다음과 같습니다.
 
