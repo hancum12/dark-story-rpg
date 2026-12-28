@@ -1,0 +1,1022 @@
+/* ============================================================
+   다크 스토리 RPG — 게임 규칙 (Ch.01)
+   ------------------------------------------------------------
+   · 전투 루프 / 포획 / 가방 / 동료 / 장비 / localStorage 저장
+   · 데이터(수치·그림)는 data.js 에 있습니다.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var DS = window.DS;
+  var SKILLS = DS.SKILLS;
+  var ITEMS = DS.ITEMS;
+  var MONSTERS = DS.MONSTERS;
+  var REGIONS = DS.REGIONS;
+  var RUNEWORDS = DS.RUNEWORDS;
+  var SAVE_KEY = DS.SAVE_KEY;
+  var MAX_WEIGHT = DS.MAX_WEIGHT;
+
+  var TICK = 100;                 // 게임 루프 간격(ms)
+  var AUTO_INTERVAL = 1300;       // 자동 사냥 공격 간격
+  var COMP_INTERVAL = 2400;       // 동료 공격 간격
+  var MP_REGEN = 1200;            // MP 1 회복 간격
+  var RESPAWN_DELAY = 1400;       // 몬스터 재등장
+  var CAPTURE_LINE = 0.3;         // 포획 가능 HP 비율
+  var AUTOSAVE_INTERVAL = 5000;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+
+  /* ---------------- 저장 데이터 ---------------- */
+  function defaultState() {
+    return {
+      v: 1,
+      level: 1,
+      exp: 0,
+      hp: 100,
+      mp: 30,
+      gold: 0,
+      region: 'clay-forest',
+      auto: true,
+      bag: [],
+      equipped: { weapon: 'rusty_sword', armor: 'leather_vest' },
+      companions: [],
+      party: [],
+      log: [],
+      stats: { kills: 0, captures: 0, deaths: 0 },
+      savedAt: 0
+    };
+  }
+
+  var S = defaultState();
+  var UI = { tab: 'hunt', resetArmed: false, resetTimer: 0 };
+
+  var RT = {
+    monster: null,
+    acc: { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 },
+    cds: {},
+    compAcc: {},
+    lastTap: 0,
+    dead: false
+  };
+
+  /* ---------------- 계산 ---------------- */
+  function expNeed(lv) { return 20 + lv * 15; }
+
+  function stats() {
+    var lv = S.level;
+    var weapon = S.equipped.weapon && ITEMS[S.equipped.weapon] ? ITEMS[S.equipped.weapon] : null;
+    var armor = S.equipped.armor && ITEMS[S.equipped.armor] ? ITEMS[S.equipped.armor] : null;
+    var party = S.party.map(function (uid) {
+      return S.companions.filter(function (c) { return c.uid === uid; })[0];
+    }).filter(Boolean);
+    var partyBonus = party.reduce(function (a, c) { return a + Math.floor(c.atk / 2); }, 0);
+    var runes = [];
+    if (weapon && weapon.runeword) runes.push(RUNEWORDS[weapon.runeword]);
+    if (armor && armor.runeword) runes.push(RUNEWORDS[armor.runeword]);
+    var fx = { fire: 0, crit: 0, guard: 0, heal: 0 };
+    runes.forEach(function (r) {
+      if (!r || !r.fx) return;
+      for (var k in r.fx) { if (fx[k] !== undefined) fx[k] += r.fx[k]; }
+    });
+    return {
+      maxHp: 100 + (lv - 1) * 22,
+      maxMp: 30 + (lv - 1) * 4,
+      baseAtk: 8 + lv * 2,
+      atk: 8 + lv * 2 + (weapon ? weapon.atk : 0) + partyBonus,
+      baseDef: 2 + lv,
+      def: 2 + lv + (armor ? armor.def : 0),
+      partyBonus: partyBonus,
+      party: party,
+      weapon: weapon,
+      armor: armor,
+      runes: runes,
+      fx: fx,
+      expNeed: expNeed(lv)
+    };
+  }
+
+  function weightUsed() {
+    return S.bag.reduce(function (a, slot) {
+      var it = ITEMS[slot.id];
+      return a + (it ? it.weight : 0) * slot.qty;
+    }, 0);
+  }
+
+  function regionOf(id) {
+    return REGIONS.filter(function (r) { return r.id === id; })[0] || REGIONS[0];
+  }
+
+  function weightedPick(list) {
+    var total = list.reduce(function (a, x) { return a + x.weight; }, 0);
+    var roll = Math.random() * total;
+    for (var i = 0; i < list.length; i++) {
+      roll -= list[i].weight;
+      if (roll <= 0) return list[i].id;
+    }
+    return list[list.length - 1].id;
+  }
+
+  /* ---------------- 저장 / 불러오기 ---------------- */
+  function save(manual) {
+    S.savedAt = Date.now();
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    } catch (e) {
+      toast('저장 실패 — 브라우저 저장 공간을 쓸 수 없습니다');
+      return;
+    }
+    if (manual) {
+      toast('저장 완료 · Lv.' + S.level + ' / ' + S.gold + ' G');
+      renderPanel();
+    }
+  }
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    if (!raw) return false;
+    var data = null;
+    try { data = JSON.parse(raw); } catch (e) { return false; }
+    if (!data || typeof data !== 'object') return false;
+
+    var d = defaultState();
+    for (var k in d) {
+      if (data[k] !== undefined && data[k] !== null) d[k] = data[k];
+    }
+    /* 저장값 검증 — 깨진 값이 들어와도 게임이 멈추지 않게 */
+    d.level = Math.max(1, Math.floor(d.level) || 1);
+    d.exp = Math.max(0, Math.floor(d.exp) || 0);
+    d.gold = Math.max(0, Math.floor(d.gold) || 0);
+    d.bag = Array.isArray(d.bag) ? d.bag.filter(function (s) { return s && ITEMS[s.id] && s.qty > 0; }) : [];
+    d.companions = Array.isArray(d.companions) ? d.companions.filter(function (c) { return c && c.uid && MONSTERS[c.monsterId]; }) : [];
+    d.party = Array.isArray(d.party) ? d.party.filter(function (uid) {
+      return d.companions.some(function (c) { return c.uid === uid; });
+    }).slice(0, 2) : [];
+    d.equipped = (d.equipped && typeof d.equipped === 'object') ? d.equipped : { weapon: null, armor: null };
+    ['weapon', 'armor'].forEach(function (slot) {
+      var id = d.equipped[slot];
+      if (id && (!ITEMS[id] || ITEMS[id].type !== slot)) d.equipped[slot] = null;
+    });
+    if (!REGIONS.some(function (r) { return r.id === d.region; })) d.region = 'clay-forest';
+    d.log = Array.isArray(d.log) ? d.log.filter(function (l) { return l && typeof l.t === 'string'; }).slice(-3) : [];
+    d.stats = (d.stats && typeof d.stats === 'object') ? d.stats : { kills: 0, captures: 0, deaths: 0 };
+    d.auto = d.auto !== false;
+
+    S = d;
+    var st = stats();
+    S.hp = clamp(Math.round(S.hp) || st.maxHp, 0, st.maxHp);
+    S.mp = clamp(Math.round(S.mp) || 0, 0, st.maxMp);
+    if (S.hp <= 0) S.hp = Math.round(st.maxHp * 0.6);
+    return true;
+  }
+
+  /* ---------------- 전투 ---------------- */
+  function spawn() {
+    var region = regionOf(S.region);
+    var id = weightedPick(region.spawn);
+    var def = MONSTERS[id];
+    var hp = Math.round(def.hp * (0.92 + Math.random() * 0.16));
+    RT.monster = { id: id, def: def, hp: hp, maxHp: hp };
+    RT.acc.mon = 0;
+    RT.acc.player = 0;
+    RT.acc.respawn = 0;
+    renderMonster(true);
+    if (def.elite) pushLog(def.name + '이(가) 모습을 드러냈다. 강적이다!', 'warn');
+  }
+
+  function basicAttack() {
+    if (RT.dead) return;
+    var m = RT.monster;
+    if (!m) return;
+    var now = Date.now();
+    if (now - (RT.lastTap || 0) < 280) return;
+    RT.lastTap = now;
+    var st = stats();
+    RT.acc.player = 0;
+    lunge('hero');
+    var crit = Math.random() < (0.12 + st.fx.crit);
+    var raw = st.atk * (0.9 + Math.random() * 0.22) * (crit ? 1.85 : 1);
+    var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
+    damageMonster(dmg, crit ? 'crit' : 'normal', crit ? '치명타! ' + dmg : String(dmg));
+    pushLog(m.def.name + '에게 ' + dmg + ' 데미지!' + (crit ? ' (치명타)' : ''));
+  }
+
+  function damageMonster(dmg, kind, text, quietLog) {
+    var m = RT.monster;
+    if (!m) return;
+    m.hp = Math.max(0, m.hp - dmg);
+    popup('mon', text || String(dmg), kind);
+    shake('mon');
+    renderBars();
+    updateCaptureBtn();
+    if (m.hp <= 0) onMonsterDead(quietLog);
+  }
+
+  function onMonsterDead() {
+    var m = RT.monster;
+    if (!m) return;
+    var def = m.def;
+    S.stats.kills += 1;
+    S.gold += def.gold;
+    pushLog(def.name + ' 처치! +' + def.exp + ' EXP, +' + def.gold + ' 골드', 'kill');
+    dropLoot(def);
+    RT.monster = null;
+    RT.acc.respawn = RESPAWN_DELAY;
+    var el = $('monSprite');
+    el.classList.add('dead');
+    renderBars();
+    updateCaptureBtn();
+    gainExp(def.exp);
+    save();
+  }
+
+  function dropLoot(def) {
+    (def.drops || []).forEach(function (d) {
+      if (Math.random() > d.chance) return;
+      var it = ITEMS[d.id];
+      if (!it) return;
+      var w = weightUsed();
+      if (w + it.weight > MAX_WEIGHT) {
+        pushLog('무게 초과! ' + it.name + '을(를) 버렸다 (' + w + '/' + MAX_WEIGHT + ')', 'warn');
+        toast('가방이 무겁다 — ' + it.name + '을(를) 버렸다');
+        return;
+      }
+      addItem(d.id, 1);
+      pushLog(it.name + ' 획득 (무게 +' + it.weight + ')', 'drop');
+    });
+  }
+
+  function addItem(id, qty) {
+    var slot = S.bag.filter(function (s) { return s.id === id; })[0];
+    if (slot) slot.qty += qty;
+    else S.bag.push({ id: id, qty: qty });
+  }
+
+  function removeItem(id, qty) {
+    for (var i = 0; i < S.bag.length; i++) {
+      if (S.bag[i].id !== id) continue;
+      S.bag[i].qty -= qty;
+      if (S.bag[i].qty <= 0) S.bag.splice(i, 1);
+      return true;
+    }
+    return false;
+  }
+
+  function monsterAttack() {
+    var m = RT.monster;
+    if (!m || RT.dead) return;
+    var st = stats();
+    RT.acc.mon = 0;
+    var raw = m.def.atk * (0.9 + Math.random() * 0.22) * (1 - st.fx.guard);
+    var dmg = Math.max(1, Math.round(raw - st.def * 0.6));
+    S.hp = Math.max(0, S.hp - dmg);
+    popup('hero', '-' + dmg, 'hurt');
+    shake('hero');
+    renderVitals();
+    renderBars();
+    if (S.hp <= 0) onHeroDown();
+  }
+
+  function companionAttack(c) {
+    var m = RT.monster;
+    if (!m || RT.dead) return;
+    var dmg = Math.max(1, Math.round(c.atk * (0.85 + Math.random() * 0.3) - m.def.def * 0.5));
+    damageMonster(dmg, 'comp', String(dmg), true);
+  }
+
+  function gainExp(n) {
+    S.exp += n;
+    var levels = 0;
+    while (S.exp >= expNeed(S.level)) {
+      S.exp -= expNeed(S.level);
+      S.level += 1;
+      levels += 1;
+      var st = stats();
+      S.hp = Math.min(st.maxHp, S.hp + 40);
+      S.mp = st.maxMp;
+      pushLog('LEVEL UP! Lv.' + S.level + ' — HP·MP가 회복되었다', 'gold');
+      popup('hero', 'LEVEL UP', 'level');
+      toast('레벨 업! Lv.' + S.level);
+    }
+    if (levels > 0) renderAll();
+    else renderVitals();
+  }
+
+  function onHeroDown() {
+    if (RT.dead) return;
+    RT.dead = true;
+    S.stats.deaths += 1;
+    RT.acc.player = 0;
+    RT.acc.mon = 0;
+    $('heroSprite').classList.add('dead');
+    pushLog('…쓰러졌다. 어둠이 시야를 덮는다.', 'warn');
+    renderVitals();
+    updateSkills();
+    save();
+    var st = stats();
+    setTimeout(function () {
+      if (!RT.dead) return;
+      RT.dead = false;
+      var lost = Math.floor(S.gold * 0.05);
+      S.gold = Math.max(0, S.gold - lost);
+      S.hp = Math.round(st.maxHp * 0.6);
+      $('heroSprite').classList.remove('dead');
+      pushLog('간신히 일어섰다.' + (lost > 0 ? ' 골드 -' + lost : ''), 'warn');
+      toast('부활했다' + (lost > 0 ? ' · 잃은 골드 ' + lost : ''));
+      renderAll();
+      save();
+    }, 2600);
+  }
+
+  /* ---------------- 포획 ---------------- */
+  function updateCaptureBtn() {
+    var btn = $('captureBtn');
+    var hint = $('captureHint');
+    var m = RT.monster;
+    var ready = !!(m && !RT.dead && m.hp / m.maxHp <= CAPTURE_LINE);
+    btn.disabled = !ready;
+    btn.classList.toggle('ready', ready);
+    hint.textContent = ready ? '지금 포획 가능!' : '30% 이하 가능';
+    hint.classList.toggle('on', ready);
+  }
+
+  function tryCapture() {
+    var m = RT.monster;
+    if (!m || RT.dead) return;
+    var ratio = m.hp / m.maxHp;
+    if (ratio > CAPTURE_LINE) {
+      toast('HP 30% 이하일 때만 포획할 수 있다');
+      return;
+    }
+    var chance = clamp(m.def.capture + (CAPTURE_LINE - ratio) * 0.9, 0.1, 0.95);
+    var st = stats();
+
+    if (Math.random() < chance) {
+      var name = m.def.name;
+      var existing = S.companions.filter(function (c) { return c.monsterId === m.def.id; })[0];
+      if (existing) {
+        existing.lv += 1;
+        existing.atk = Math.round(existing.atk * 1.25);
+        pushLog(name + ' 포획! 같은 동료가 있어 강화되었다 (Lv.' + existing.lv + ' · 공격력 +25%)', 'cap');
+        popup('hero', '동료 강화!', 'cap');
+      } else {
+        var uid = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 999);
+        var atk = Math.round(m.def.atk * 0.8);
+        S.companions.push({ uid: uid, monsterId: m.def.id, name: name, atk: atk, lv: 1 });
+        pushLog(name + ' 포획 성공! 동료가 되었다 (공격력 ' + atk + ')', 'cap');
+        popup('hero', '포획 성공!', 'cap');
+        if (S.party.length < 2) {
+          S.party.push(uid);
+          pushLog(name + '이(가) 파티에 합류했다', 'cap');
+        }
+      }
+      S.stats.captures += 1;
+      S.exp += Math.round(m.def.exp * 0.5);
+      RT.monster = null;
+      RT.acc.respawn = 1200;
+      $('monSprite').classList.add('dead');
+      renderBars();
+      updateCaptureBtn();
+      gainExp(0);
+      renderAll();
+      save();
+    } else {
+      pushLog('포획 실패… ' + m.def.name + '이(가) 날뛴다!', 'warn');
+      popup('mon', '포획 실패', 'miss');
+      save();
+      monsterAttack();
+    }
+  }
+
+  /* ---------------- 스킬 ---------------- */
+  function useSkill(id) {
+    if (RT.dead) return;
+    var sk = SKILLS.filter(function (s) { return s.id === id; })[0];
+    if (!sk) return;
+    if ((RT.cds[id] || 0) > 0) return;
+    var st = stats();
+    if (sk.type === 'damage' && !RT.monster) {
+      toast('공격할 대상이 없다');
+      return;
+    }
+    if (S.mp < sk.mp) {
+      toast('MP가 부족하다 (필요 MP ' + sk.mp + ')');
+      return;
+    }
+    if (sk.type === 'heal' && S.hp >= st.maxHp) {
+      toast('HP가 이미 가득하다');
+      return;
+    }
+
+    S.mp -= sk.mp;
+    RT.cds[id] = sk.cd;
+    flashSkill(id);
+
+    if (sk.type === 'heal') {
+      var amount = Math.round(st.maxHp * sk.heal * (1 + st.fx.heal));
+      S.hp = Math.min(st.maxHp, S.hp + amount);
+      popup('hero', '+' + amount, 'heal');
+      pushLog('치유의 숨결 — HP +' + amount);
+    } else {
+      var m = RT.monster;
+      lunge('hero');
+      var crit = Math.random() < (0.12 + st.fx.crit);
+      var mult = sk.mult * (sk.id === 'flame' ? (1 + st.fx.fire) : 1);
+      var raw = st.atk * mult * (0.92 + Math.random() * 0.18) * (crit ? 1.7 : 1);
+      var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
+      damageMonster(dmg, crit ? 'crit' : 'normal', crit ? '치명타! ' + dmg : String(dmg));
+      pushLog(sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!' + (crit ? ' (치명타)' : ''));
+    }
+    renderVitals();
+    updateSkills();
+    save();
+  }
+
+  /* ---------------- 렌더 ---------------- */
+  function renderAll() {
+    renderTop();
+    renderBars();
+    renderVitals();
+    updateSkills();
+    renderLog();
+    updateCaptureBtn();
+    renderPanel();
+  }
+
+  function renderTop() {
+    var r = regionOf(S.region);
+    $('regionName').textContent = r.label;
+    $('app').setAttribute('data-region', S.region);
+    $('lvChip').textContent = 'Lv.' + S.level;
+    $('goldChip').textContent = S.gold + ' G';
+    var w = weightUsed();
+    var chip = $('weightChip');
+    chip.textContent = '무게 ' + w + '/' + MAX_WEIGHT;
+    chip.classList.toggle('full', w >= MAX_WEIGHT);
+  }
+
+  function renderBars() {
+    var st = stats();
+    var hpPct = clamp((S.hp / st.maxHp) * 100, 0, 100);
+    var heroFill = $('heroHpFill');
+    heroFill.style.width = hpPct + '%';
+    heroFill.classList.toggle('low', hpPct <= 30);
+    $('heroHpText').textContent = Math.max(0, S.hp) + '/' + st.maxHp;
+
+    var m = RT.monster;
+    var monFill = $('monHpFill');
+    if (m) {
+      var pct = clamp((m.hp / m.maxHp) * 100, 0, 100);
+      monFill.style.width = pct + '%';
+      monFill.classList.toggle('low', pct <= 30);
+      $('monHpText').textContent = m.hp + '/' + m.maxHp;
+      $('monName').textContent = m.def.name;
+    } else {
+      monFill.style.width = '0%';
+      monFill.classList.remove('low');
+      $('monHpText').textContent = '쓰러짐';
+    }
+  }
+
+  function renderMonster(isNew) {
+    renderBars();
+    if (!isNew) return;
+    var m = RT.monster;
+    var el = $('monSprite');
+    el.innerHTML = m ? DS.spriteSvg(m.def.sprite) : '';
+    el.classList.remove('dead', 'hit');
+    if (m) {
+      el.classList.add('spawn');
+      setTimeout(function () { el.classList.remove('spawn'); }, 400);
+    }
+  }
+
+  function renderVitals() {
+    var st = stats();
+    var hpPct = clamp((S.hp / st.maxHp) * 100, 0, 100);
+    var mpPct = clamp((S.mp / st.maxMp) * 100, 0, 100);
+    var expPct = clamp((S.exp / st.expNeed) * 100, 0, 100);
+    $('hpFill').style.width = hpPct + '%';
+    $('mpFill').style.width = mpPct + '%';
+    $('expFill').style.width = expPct + '%';
+    $('hpNum').textContent = Math.max(0, S.hp) + '/' + st.maxHp;
+    $('mpNum').textContent = S.mp + '/' + st.maxMp;
+    $('expNum').textContent = S.exp + '/' + st.expNeed;
+  }
+
+  function buildSkills() {
+    var bar = $('skillBar');
+    bar.innerHTML = SKILLS.map(function (sk) {
+      return (
+        '<button type="button" class="skill" data-skill="' + sk.id + '" title="' + sk.desc + '">' +
+        '<span class="sname">' + sk.name + '</span>' +
+        '<span class="smeta"><span class="mp">MP ' + sk.mp + '</span> · ' + (sk.cd / 1000) + '초</span>' +
+        '<span class="cd" style="height:0%"></span>' +
+        '<span class="cdnum" style="display:none">0</span>' +
+        '</button>'
+      );
+    }).join('');
+    bar.querySelectorAll('[data-skill]').forEach(function (btn) {
+      btn.addEventListener('click', function () { useSkill(btn.getAttribute('data-skill')); });
+    });
+  }
+
+  function updateSkills() {
+    var st = stats();
+    SKILLS.forEach(function (sk) {
+      var btn = document.querySelector('[data-skill="' + sk.id + '"]');
+      if (!btn) return;
+      var rem = RT.cds[sk.id] || 0;
+      var cdEl = btn.querySelector('.cd');
+      var numEl = btn.querySelector('.cdnum');
+      var pct = rem > 0 ? (rem / sk.cd) * 100 : 0;
+      cdEl.style.height = pct + '%';
+      if (rem > 0) {
+        numEl.style.display = 'flex';
+        numEl.textContent = Math.ceil(rem / 1000);
+      } else {
+        numEl.style.display = 'none';
+      }
+      btn.classList.toggle('nomp', S.mp < sk.mp);
+      btn.disabled = RT.dead;
+    });
+  }
+
+  function flashSkill(id) {
+    var btn = document.querySelector('[data-skill="' + id + '"]');
+    if (!btn) return;
+    btn.classList.remove('flash');
+    void btn.offsetWidth;
+    btn.classList.add('flash');
+  }
+
+  function renderLog() {
+    var ul = $('battleLog');
+    ul.innerHTML = S.log.slice(-3).map(function (l) {
+      return '<li class="' + (l.c || '') + '">' + escapeHtml(l.t) + '</li>';
+    }).join('');
+  }
+
+  function pushLog(text, cls) {
+    S.log.push({ t: text, c: cls || '' });
+    if (S.log.length > 3) S.log = S.log.slice(-3);
+    renderLog();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* ---------------- 연출 ---------------- */
+  function popup(target, text, kind) {
+    var el = $(target === 'mon' ? 'monSprite' : 'heroSprite');
+    var d = document.createElement('div');
+    d.className = 'popup ' + (kind || 'normal');
+    d.textContent = text;
+    d.style.marginLeft = (Math.random() * 68 - 34) + 'px';
+    d.style.bottom = 'calc(100% - 6px + ' + Math.round(Math.random() * 26) + 'px)';
+    el.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
+  }
+
+  function shake(who) {
+    var el = $(who === 'mon' ? 'monSprite' : 'heroSprite');
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+    setTimeout(function () { el.classList.remove('hit'); }, 300);
+  }
+
+  function lunge(who) {
+    var el = $(who === 'mon' ? 'monSprite' : 'heroSprite');
+    el.classList.remove('attack');
+    void el.offsetWidth;
+    el.classList.add('attack');
+    setTimeout(function () { el.classList.remove('attack'); }, 320);
+  }
+
+  var toastTimer = 0;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1900);
+  }
+
+  /* ---------------- 패널 ---------------- */
+  var TAB_INFO = {
+    hunt: ['사냥', '지역을 골라 사냥터를 옮깁니다'],
+    bag: ['가방', '획득한 아이템 · 장착과 판매'],
+    allies: ['동료', '포획한 마수 · 최대 2마리 동행'],
+    gear: ['장비', '무기 · 방어구와 룬워드'],
+    settings: ['설정', '저장과 초기화']
+  };
+
+  function renderPanel() {
+    var info = TAB_INFO[UI.tab];
+    $('panelTitle').textContent = info[0];
+    $('panelSub').textContent = info[1];
+    document.querySelectorAll('#tabbar .tab').forEach(function (t) {
+      t.classList.toggle('active', t.getAttribute('data-tab') === UI.tab);
+    });
+    var body = $('panelBody');
+    var scroll = body.scrollTop;
+    body.innerHTML = ({
+      hunt: panelHunt,
+      bag: panelBag,
+      allies: panelAllies,
+      gear: panelGear,
+      settings: panelSettings
+    }[UI.tab])();
+    body.scrollTop = scroll;
+  }
+
+  function panelHunt() {
+    return REGIONS.map(function (r) {
+      var cur = r.id === S.region;
+      var mons = r.spawn.map(function (s) {
+        var d = MONSTERS[s.id];
+        return '<span class="mtag' + (d.elite ? ' elite' : '') + '">' + d.name + (d.elite ? ' ★' : '') + '</span>';
+      }).join('');
+      return (
+        '<div class="card' + (cur ? ' active' : '') + '">' +
+        '<div class="card-title"><span>' + r.label + '</span>' +
+        (cur ? '<span class="tag">현재</span>' : '<span class="tag danger">권장 Lv.' + r.rec + '</span>') +
+        '</div>' +
+        '<div class="card-desc">' + r.desc + ' · 권장 Lv.' + r.rec + '</div>' +
+        '<div class="monlist">' + mons + '</div>' +
+        '<div class="row" style="margin-top:7px">' +
+        (cur
+          ? '<button class="mini" type="button" disabled>사냥 중</button>'
+          : '<button class="mini gold" type="button" data-act="region" data-id="' + r.id + '">이 지역으로 이동</button>') +
+        '<span class="tiny muted">몬스터 ' + r.spawn.length + '종</span>' +
+        '</div></div>'
+      );
+    }).join('');
+  }
+
+  function panelBag() {
+    var w = weightUsed();
+    var pct = clamp((w / MAX_WEIGHT) * 100, 0, 100);
+    var head =
+      '<div class="row" style="margin-bottom:7px">' +
+      '<span class="tiny muted">무게</span>' +
+      '<span class="bar-line grow"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="tiny' + (w >= MAX_WEIGHT ? '' : ' muted') + '">' + w + '/' + MAX_WEIGHT + '</span>' +
+      '</div>';
+
+    if (!S.bag.length) {
+      return head + '<div class="item empty"><span class="tiny muted">가방이 비어 있다. 몬스터를 처치해 재료를 모으자.</span></div>';
+    }
+
+    var order = { weapon: 0, armor: 1, material: 2 };
+    var list = S.bag.slice().sort(function (a, b) {
+      return order[ITEMS[a.id].type] - order[ITEMS[b.id].type];
+    });
+
+    return head + list.map(function (slot) {
+      var it = ITEMS[slot.id];
+      var icon = it.type === 'weapon' ? 'i-sword' : it.type === 'armor' ? 'i-shield' : 'i-gem';
+      var stat = it.type === 'weapon' ? '공격력 +' + it.atk
+        : it.type === 'armor' ? '방어력 +' + it.def
+        : '재료';
+      var rw = it.runeword ? ' · ' + RUNEWORDS[it.runeword].name.replace('룬워드 · ', '') : '';
+      return (
+        '<div class="item">' +
+        '<span class="ico">' + DS.spriteSvg(icon) + '</span>' +
+        '<span class="grow">' +
+        '<span class="nm">' + it.name + (slot.qty > 1 ? ' <span class="qty">×' + slot.qty + '</span>' : '') + '</span>' +
+        '<span class="sub" style="display:block">' + stat + ' · 무게 ' + it.weight + ' · ' + it.sell + ' G' + rw + '</span>' +
+        '</span>' +
+        '<span class="acts">' +
+        (it.type === 'material' ? '' : '<button class="mini" type="button" data-act="equip" data-id="' + it.id + '">장착</button>') +
+        '<button class="mini' + (it.type === 'material' ? '' : ' gold') + '" type="button" data-act="sell" data-id="' + it.id + '">판매</button>' +
+        '</span></div>'
+      );
+    }).join('');
+  }
+
+  function panelAllies() {
+    var st = stats();
+    var head =
+      '<div class="card" style="margin-bottom:7px">' +
+      '<div class="card-title"><span>파티 편성 ' + S.party.length + '/2</span>' +
+      '<span class="tag">공격력 보너스 +' + st.partyBonus + '</span></div>' +
+      '<div class="card-desc">동행한 마수는 공격력의 절반만큼 내 공격력을 올려 주고, 2.4초마다 스스로 공격한다.</div>' +
+      '</div>';
+
+    if (!S.companions.length) {
+      return head + '<div class="item empty"><span class="tiny muted">아직 동료가 없다. 몬스터 HP를 30% 이하로 만든 뒤 [포획 시도]를 눌러 보자.</span></div>';
+    }
+
+    return head + S.companions.map(function (c) {
+      var inParty = S.party.indexOf(c.uid) >= 0;
+      var def = MONSTERS[c.monsterId];
+      return (
+        '<div class="ally' + (inParty ? ' inparty' : '') + '">' +
+        '<span class="pic">' + DS.spriteSvg(def.sprite) + '</span>' +
+        '<span class="grow">' +
+        '<span class="nm">' + c.name + ' <span class="tiny muted">Lv.' + c.lv + '</span></span>' +
+        '<span class="sub" style="display:block">공격력 <span class="atk">' + c.atk + '</span> · 보너스 +' + Math.floor(c.atk / 2) + '</span>' +
+        '</span>' +
+        '<button class="mini' + (inParty ? '' : ' gold') + '" type="button" data-act="party" data-id="' + c.uid + '"' +
+        (!inParty && S.party.length >= 2 ? ' disabled' : '') + '>' + (inParty ? '파티 해제' : '파티 편성') + '</button>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function panelGear() {
+    var st = stats();
+    var slots = [
+      { key: 'weapon', label: '무기', icon: 'i-sword', item: st.weapon, stat: st.weapon ? '공격력 +' + st.weapon.atk : '공격력 +0' },
+      { key: 'armor', label: '방어구', icon: 'i-shield', item: st.armor, stat: st.armor ? '방어력 +' + st.armor.def : '방어력 +0' }
+    ];
+    var html = slots.map(function (s) {
+      var rw = s.item && s.item.runeword ? RUNEWORDS[s.item.runeword] : null;
+      return (
+        '<div class="gearslot">' +
+        '<span class="pic">' + DS.spriteSvg(s.icon) + '</span>' +
+        '<span class="grow">' +
+        '<span class="slotname">' + s.label + '</span>' +
+        '<div class="gname">' + (s.item ? s.item.name : '비어 있음') + '</div>' +
+        '<div class="gstat">' + s.stat + '</div>' +
+        (rw ? '<div class="runeword"><b>' + rw.name + '</b><br>' + rw.desc + '</div>' : '') +
+        '</span>' +
+        (s.item ? '<button class="mini" type="button" data-act="unequip" data-id="' + s.key + '">해제</button>' : '') +
+        '</div>'
+      );
+    }).join('');
+
+    return html +
+      '<div class="stat-grid">' +
+      '<div class="cell">공격력<b>' + st.atk + '</b></div>' +
+      '<div class="cell">방어력<b>' + st.def + '</b></div>' +
+      '<div class="cell">최대 HP<b>' + st.maxHp + '</b></div>' +
+      '<div class="cell">동행 보너스<b>+' + st.partyBonus + '</b></div>' +
+      '</div>';
+  }
+
+  function panelSettings() {
+    var last = S.savedAt ? new Date(S.savedAt) : null;
+    var time = last
+      ? ('0' + last.getHours()).slice(-2) + ':' + ('0' + last.getMinutes()).slice(-2) + ':' + ('0' + last.getSeconds()).slice(-2)
+      : '아직 없음';
+    return (
+      '<div class="setrow">' +
+      '<button class="mini gold" type="button" data-act="save" style="flex:1">수동 저장</button>' +
+      '<button class="mini danger" type="button" data-act="reset" style="flex:1">' +
+      (UI.resetArmed ? '정말 초기화? (한 번 더)' : '초기화') +
+      '</button></div>' +
+      '<div class="stat-grid">' +
+      '<div class="cell">처치한 몬스터<b>' + (S.stats.kills || 0) + '</b></div>' +
+      '<div class="cell">포획 성공<b>' + (S.stats.captures || 0) + '</b></div>' +
+      '<div class="cell">쓰러진 횟수<b>' + (S.stats.deaths || 0) + '</b></div>' +
+      '<div class="cell">마지막 저장<b>' + time + '</b></div>' +
+      '</div>' +
+      '<div class="card-desc" style="margin-top:7px">진행 상황은 바뀔 때마다 자동으로 저장된다. 저장 위치는 이 브라우저의 localStorage(‘' + SAVE_KEY + '’)이다.</div>'
+    );
+  }
+
+  /* ---------------- 패널 동작 ---------------- */
+  function onPanelClick(e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    var act = btn.getAttribute('data-act');
+    var id = btn.getAttribute('data-id');
+
+    if (act === 'region') { changeRegion(id); return; }
+    if (act === 'equip') { equipItem(id); return; }
+    if (act === 'unequip') { unequipItem(id); return; }
+    if (act === 'sell') { sellItem(id); return; }
+    if (act === 'party') { toggleParty(id); return; }
+    if (act === 'save') { save(true); return; }
+    if (act === 'reset') { handleReset(); return; }
+  }
+
+  function changeRegion(id) {
+    if (S.region === id) return;
+    S.region = id;
+    var r = regionOf(id);
+    pushLog(r.label + '에 들어섰다.' + (S.level < r.rec ? ' (권장 Lv.' + r.rec + ')' : ''), 'gold');
+    spawn();
+    renderAll();
+    save();
+    toast(r.label + '으로 이동');
+  }
+
+  function equipItem(id) {
+    var it = ITEMS[id];
+    if (!it || (it.type !== 'weapon' && it.type !== 'armor')) return;
+    var slot = it.type;
+    var prev = S.equipped[slot];
+    if (!removeItem(id, 1)) return;
+    S.equipped[slot] = id;
+    if (prev) {
+      var prevItem = ITEMS[prev];
+      if (weightUsed() + prevItem.weight <= MAX_WEIGHT) {
+        addItem(prev, 1);
+      } else {
+        pushLog('무게 초과로 ' + prevItem.name + '을(를) 버렸다', 'warn');
+      }
+    }
+    pushLog(it.name + ' 장착! ' + (it.type === 'weapon' ? '공격력 +' : '방어력 +') + (it.atk || it.def), 'gold');
+    var st = stats();
+    S.hp = clamp(S.hp, 0, st.maxHp);
+    S.mp = clamp(S.mp, 0, st.maxMp);
+    renderAll();
+    save();
+  }
+
+  function unequipItem(slot) {
+    var id = S.equipped[slot];
+    if (!id) return;
+    var it = ITEMS[id];
+    if (weightUsed() + it.weight > MAX_WEIGHT) {
+      toast('무게가 가득 차 해제할 수 없다');
+      return;
+    }
+    S.equipped[slot] = null;
+    addItem(id, 1);
+    pushLog(it.name + ' 해제', 'warn');
+    var st = stats();
+    S.hp = clamp(S.hp, 0, st.maxHp);
+    S.mp = clamp(S.mp, 0, st.maxMp);
+    renderAll();
+    save();
+  }
+
+  function sellItem(id) {
+    var it = ITEMS[id];
+    if (!it) return;
+    if (!removeItem(id, 1)) return;
+    S.gold += it.sell;
+    pushLog(it.name + ' 판매 +' + it.sell + ' 골드', 'gold');
+    renderAll();
+    save();
+  }
+
+  function toggleParty(uid) {
+    var idx = S.party.indexOf(uid);
+    var c = S.companions.filter(function (x) { return x.uid === uid; })[0];
+    if (!c) return;
+    if (idx >= 0) {
+      S.party.splice(idx, 1);
+      pushLog(c.name + '을(를) 파티에서 뺐다');
+    } else {
+      if (S.party.length >= 2) {
+        toast('동행은 최대 2마리까지 가능하다');
+        return;
+      }
+      S.party.push(uid);
+      pushLog(c.name + '이(가) 파티에 합류했다 (공격력 보너스 +' + Math.floor(c.atk / 2) + ')', 'cap');
+    }
+    renderAll();
+    save();
+  }
+
+  function handleReset() {
+    if (!UI.resetArmed) {
+      UI.resetArmed = true;
+      clearTimeout(UI.resetTimer);
+      UI.resetTimer = setTimeout(function () {
+        UI.resetArmed = false;
+        if (UI.tab === 'settings') renderPanel();
+      }, 3500);
+      renderPanel();
+      toast('한 번 더 누르면 모든 진행이 사라진다');
+      return;
+    }
+    clearTimeout(UI.resetTimer);
+    UI.resetArmed = false;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    S = defaultState();
+    RT.monster = null;
+    RT.cds = {};
+    RT.compAcc = {};
+    RT.dead = false;
+    RT.acc = { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 };
+    $('heroSprite').classList.remove('dead');
+    $('monSprite').classList.remove('dead');
+    pushLog('모든 기록을 지우고 처음부터 시작한다.', 'gold');
+    spawn();
+    renderAll();
+    save();
+    toast('초기화 완료');
+  }
+
+  /* ---------------- 게임 루프 ---------------- */
+  function tick() {
+    var dt = TICK;
+
+    for (var k in RT.cds) {
+      if (RT.cds[k] > 0) RT.cds[k] = Math.max(0, RT.cds[k] - dt);
+    }
+
+    if (!RT.dead) {
+      var st = stats();
+      RT.acc.mp += dt;
+      if (RT.acc.mp >= MP_REGEN) {
+        RT.acc.mp -= MP_REGEN;
+        if (S.mp < st.maxMp) S.mp += 1;
+      }
+
+      if (RT.monster) {
+        st.party.forEach(function (c) {
+          var t = (RT.compAcc[c.uid] || 0) + dt;
+          if (t >= COMP_INTERVAL) { t = 0; companionAttack(c); }
+          RT.compAcc[c.uid] = t;
+        });
+
+        if (RT.monster && S.auto) {
+          RT.acc.player += dt;
+          if (RT.acc.player >= AUTO_INTERVAL) basicAttack();
+        }
+
+        if (RT.monster) {
+          RT.acc.mon += dt;
+          if (RT.acc.mon >= RT.monster.def.interval) monsterAttack();
+        }
+      } else {
+        RT.acc.respawn -= dt;
+        if (RT.acc.respawn <= 0) spawn();
+      }
+
+      RT.acc.save += dt;
+      if (RT.acc.save >= AUTOSAVE_INTERVAL) {
+        RT.acc.save = 0;
+        save();
+      }
+    }
+
+    if (RT.monster) renderBars();
+    renderVitals();
+    updateSkills();
+    updateCaptureBtn();
+  }
+
+  /* ---------------- 초기화 ---------------- */
+  function bindEvents() {
+    $('battle').addEventListener('click', function (e) {
+      if (e.target.closest('button')) return;
+      basicAttack();
+    });
+    $('autoBtn').addEventListener('click', function () {
+      S.auto = !S.auto;
+      renderAuto();
+      pushLog(S.auto ? '자동 사냥을 켰다.' : '자동 사냥을 껐다. 전투 창을 탭해 직접 공격하자.');
+      save();
+    });
+    $('captureBtn').addEventListener('click', tryCapture);
+    $('panelBody').addEventListener('click', onPanelClick);
+    document.querySelectorAll('#tabbar .tab').forEach(function (t) {
+      t.addEventListener('click', function () {
+        UI.tab = t.getAttribute('data-tab');
+        UI.resetArmed = false;
+        renderPanel();
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.code === 'Space') { e.preventDefault(); basicAttack(); }
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) save();
+    });
+    window.addEventListener('beforeunload', function () { save(); });
+  }
+
+  function renderAuto() {
+    var btn = $('autoBtn');
+    btn.textContent = S.auto ? '자동 사냥 ON' : '자동 사냥 OFF';
+    btn.classList.toggle('on', S.auto);
+    btn.setAttribute('aria-pressed', S.auto ? 'true' : 'false');
+  }
+
+  function init() {
+    var restored = load();
+    document.querySelectorAll('[data-icon]').forEach(function (el) {
+      el.innerHTML = DS.spriteSvg(el.getAttribute('data-icon'));
+    });
+    $('heroSprite').innerHTML = DS.spriteSvg('knight');
+    buildSkills();
+    bindEvents();
+    if (!restored) {
+      pushLog('클레이 숲에 발을 들였다. 자동 사냥이 시작된다.', 'gold');
+    }
+    renderAuto();
+    renderAll();
+    if (!RT.monster) spawn();
+    renderAll();
+    setInterval(tick, TICK);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

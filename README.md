@@ -6,6 +6,10 @@
 
 📖 책 원고는 [`book/`](book/README.md) 폴더에서 시작합니다.
 
+![Ch.01 모바일 화면](assets/ch01-mobile-preview.png)
+
+<sub>▲ Ch.01 프로토타입 실제 플레이 화면 (390×844, 모바일 세로형)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -65,8 +69,13 @@ dark-story-rpg/
 │   ├── README.md      원고 작성 규칙
 │   ├── chapter-XX.md  본문 원고
 │   └── devlog-XX.md   같은 번호의 개발 로그
-├── game/          ← 웹 게임 코드 (모바일 세로형)
+├── game/          ← 웹 게임 코드 (모바일 세로형, 빌드 도구 없음)
+│   ├── index.html     화면 뼈대 (상단 바 / 전투 창 / 상태 바 / 탭)
+│   ├── style.css      다크 판타지 도트 스타일, 4단 고정 레이아웃
+│   ├── data.js        스킬·아이템·몬스터·지역·도트 스프라이트 데이터
+│   └── game.js        전투 루프·포획·가방·localStorage 저장
 └── assets/        ← 캡처 이미지와 도트 리소스
+    └── ch01-mobile-preview.png   1장 모바일 화면 캡처
 ```
 
 ### 저장소 운영 규칙
@@ -86,12 +95,41 @@ dark-story-rpg/
 | 챕터 | 내용 | 상태 | 원고 | 개발 로그 |
 |---|---|---|---|---|
 | **Ch.00** | 프롤로그 — 프로젝트 시작과 저장소 세팅 | ✅ 완료 | [chapter-00.md](book/chapter-00.md) | [devlog-00.md](book/devlog-00.md) |
-| **Ch.01** | 1장 — 첫 기능 구현 | 🟡 예정 | [chapter-01.md](book/chapter-01.md) | [devlog-01.md](book/devlog-01.md) |
+| **Ch.01** | 1장 — 첫 번째 동작 버전 (전투·포획·5탭·자동 저장) | ✅ 완료 | [chapter-01.md](book/chapter-01.md) | [devlog-01.md](book/devlog-01.md) |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) 순서로 읽습니다.
-- **게임 실행**: Ch.01부터 `game/index.html`이 생기면 브라우저로 열어 바로 플레이할 수 있습니다.
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) 순서로 읽습니다.
 - **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md)에 쌓입니다.
+
+### 게임 실행 (Ch.01부터 플레이 가능)
+
+빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
+
+| 방법 | 주소 / 순서 |
+|---|---|
+| 파일로 바로 열기 | `game/index.html`을 브라우저로 연다 |
+| 로컬 서버 (권장) | `cd game && python3 -m http.server 8000` → `http://localhost:8000/index.html` |
+| 휴대폰에서 열기 | PC와 같은 와이파이에서 `http://<PC IP>:8000/index.html` |
+| GitHub Pages | Pages를 `main` / `/ (root)`로 켜면 `https://hancum12.github.io/dark-story-rpg/game/index.html` |
+
+> 저장소 루트에는 `index.html`을 두지 않습니다. 게임 코드는 `game/` 폴더 규칙을 그대로 따르고, 실행 경로는 위 표처럼 `game/index.html`입니다.
+> GitHub Pages는 현재 저장소 설정에서 **아직 켜지 않았습니다.** 켜면 마지막 줄 주소로 휴대폰에서 바로 열 수 있습니다.
+
+### 조작법
+
+| 하고 싶은 것 | 방법 |
+|---|---|
+| 자동으로 사냥 | `[자동 사냥 ON]` 상태로 둔다 (기본 ON) |
+| 직접 때리기 | 전투 창을 탭 (0.28초 연타 제한) |
+| 마수 포획 | 몬스터 HP를 30% 이하로 만든 뒤 금빛 `[포획 시도]` |
+| 스킬 사용 | 하단 `강타`·`화염 베기`·`치유의 숨결` |
+| 지역 이동·가방·동료·장비·설정 | 최하단 5개 탭 |
+
+### 저장
+
+- 모든 진행 데이터는 브라우저 `localStorage`의 **`dark_story_rpg_save_v1`** 키에 자동 저장됩니다.
+- 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·수동 저장 시 즉시, 그 외에는 5초마다 저장됩니다.
+- 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않습니다.

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f0d17">
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.01)">
+<title>다크 스토리 RPG · Ch.01</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-region="clay-forest">
+
+  <!-- ① 상단 바 : 지역 · 레벨 · 골드 · 무게 -->
+  <header id="topbar">
+    <div class="region">
+      <span class="region-dot" aria-hidden="true"></span>
+      <span id="regionName">클레이 숲 - 1층</span>
+    </div>
+    <div class="topstats">
+      <span class="chip lv" id="lvChip">Lv.1</span>
+      <span class="chip gold" id="goldChip">0 G</span>
+      <span class="chip weight" id="weightChip">0/100</span>
+    </div>
+  </header>
+
+  <!-- ② 중앙 전투 창 -->
+  <main id="battle" aria-label="전투 창 (탭하면 공격)">
+    <div class="bg-orb" aria-hidden="true"></div>
+    <div class="bg-moon" aria-hidden="true"></div>
+    <div class="bg-mist" aria-hidden="true"></div>
+    <div class="bg-dust" aria-hidden="true"></div>
+
+    <div class="fighters">
+      <div class="ground" aria-hidden="true"></div>
+      <div class="fighter hero" id="heroFighter">
+        <div class="nameplate">
+          <span class="who">기사</span>
+          <span class="hptext" id="heroHpText">100/100</span>
+        </div>
+        <div class="hpbar hero-hp"><i id="heroHpFill" style="width:100%"></i></div>
+        <div class="sprite-wrap" id="heroSpriteWrap">
+          <div class="shadow" aria-hidden="true"></div>
+          <div class="sprite" id="heroSprite"></div>
+        </div>
+      </div>
+
+      <div class="fighter monster" id="monFighter">
+        <div class="nameplate">
+          <span class="who" id="monName">슬라임</span>
+          <span class="hptext" id="monHpText">45/45</span>
+        </div>
+        <div class="hpbar mon-hp"><i id="monHpFill" style="width:100%"></i></div>
+        <div class="sprite-wrap" id="monSpriteWrap">
+          <div class="shadow" aria-hidden="true"></div>
+          <div class="sprite" id="monSprite"></div>
+        </div>
+      </div>
+      <div class="vs" aria-hidden="true">VS</div>
+    </div>
+
+    <div class="battle-controls">
+      <button type="button" id="autoBtn" class="btn auto on" aria-pressed="true">자동 사냥 ON</button>
+      <button type="button" id="captureBtn" class="btn capture" disabled>포획 시도</button>
+      <span class="capture-hint" id="captureHint">30% 이하 가능</span>
+    </div>
+
+    <ul id="battleLog" aria-live="polite"></ul>
+  </main>
+
+  <!-- ③ 하단 상태 바 : HP·MP·EXP + 스킬 퀵슬롯 -->
+  <section id="statusbar">
+    <div class="vitals">
+      <div class="vital hp">
+        <span class="vlabel">HP</span>
+        <span class="vbar"><i id="hpFill" style="width:100%"></i></span>
+        <span class="vnum" id="hpNum">100/100</span>
+      </div>
+      <div class="vital mp">
+        <span class="vlabel">MP</span>
+        <span class="vbar"><i id="mpFill" style="width:100%"></i></span>
+        <span class="vnum" id="mpNum">30/30</span>
+      </div>
+      <div class="vital exp">
+        <span class="vlabel">EXP</span>
+        <span class="vbar"><i id="expFill" style="width:0%"></i></span>
+        <span class="vnum" id="expNum">0/35</span>
+      </div>
+    </div>
+    <div class="skills" id="skillBar"></div>
+  </section>
+
+  <!-- ④ 탭 패널 -->
+  <section id="panel" aria-live="polite">
+    <div class="panel-head">
+      <span id="panelTitle">사냥</span>
+      <span id="panelSub">지역을 골라 사냥터를 옮깁니다</span>
+    </div>
+    <div class="panel-body" id="panelBody"></div>
+  </section>
+
+  <!-- ⑤ 최하단 5개 탭 -->
+  <nav id="tabbar" aria-label="메뉴">
+    <button type="button" class="tab active" data-tab="hunt"><span class="tab-ico" data-icon="i-sword"></span><span class="tab-txt">사냥</span></button>
+    <button type="button" class="tab" data-tab="bag"><span class="tab-ico" data-icon="i-bag"></span><span class="tab-txt">가방</span></button>
+    <button type="button" class="tab" data-tab="allies"><span class="tab-ico" data-icon="i-heart"></span><span class="tab-txt">동료</span></button>
+    <button type="button" class="tab" data-tab="gear"><span class="tab-ico" data-icon="i-shield"></span><span class="tab-txt">장비</span></button>
+    <button type="button" class="tab" data-tab="settings"><span class="tab-ico" data-icon="i-gear"></span><span class="tab-txt">설정</span></button>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
