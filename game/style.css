@@ -1065,8 +1065,59 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 .ally .pic svg { width: 30px; height: 30px; }
 .ally .nm { font-size: 11.5px; color: #eee2c6; }
-.ally .sub { font-size: 9.5px; color: #8c84a0; margin-top: 2px; }
+.ally .sub { font-size: 9.5px; color: #8c84a0; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ally .atk { color: #ffd98a; }
+
+/* Ch.04-A: 동료 성장 카드 — Lv. · 조각/필요량 · 골드 비용 · 강화 버튼 */
+.ally .lvtag {
+  display: inline-block;
+  font-size: 9.5px;
+  line-height: 12px;
+  padding: 0 3px;
+  color: #ffd98a;
+  background: #171207;
+  border: 1px solid #5c4a1c;
+  vertical-align: 1px;
+}
+.ally .roletag {
+  display: inline-block;
+  font-size: 9px;
+  line-height: 12px;
+  padding: 0 3px;
+  color: #a9c8ff;
+  background: #0d0b16;
+  border: 1px solid #353058;
+  vertical-align: 1px;
+}
+.ally .roletag.spd { color: #7fe3e0; border-color: #24525a; }
+.ally .growth {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+.ally .gcell {
+  font-size: 9.5px;
+  color: #8c84a0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ally .gcell b { font-weight: 400; color: #ff9a9a; }
+.ally .gcell.shardc.ok b { color: #9be6b8; }
+.ally .gcell.goldc b { color: #ffb3b6; }
+.ally .gcell.goldc.ok b { color: #ffd98a; }
+.ally .growth .mini {
+  padding: 2px 6px;
+  font-size: 9.5px;
+  line-height: 1.15;
+  box-shadow: 0 1px 0 #08060d;
+}
+.ally .growth .mini.off {
+  opacity: .42;
+  filter: saturate(.45) brightness(.8);
+}
+/* Ch.04-A: 포획 재시도 쿨타임(3초) 중 버튼 톤 */
+.btn.capture.cooling .capture-hint { color: #c9a9ff; }
 
 .gearslot {
   display: flex;

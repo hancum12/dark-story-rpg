@@ -347,6 +347,11 @@
       w: 8, h: 8, pal: { A: '#d4a84b', a: '#f6e2a8' },
       rows: ['........', '..oooo..', '.oAAAAo.', 'oAaaAAo.', 'oAaaAAo.', '.oAAAAo.', '..oAAo..', '...oo...']
     },
+    /* Ch.04-A: 포획 그물 아이콘 (그물망) */
+    'i-net': {
+      w: 8, h: 8, pal: { A: '#d4a84b', B: '#8a6b25' },
+      rows: ['oooooooo', 'oAoAoAAo', 'oAoAoAAo', 'oBBBBBBo', 'oAoAoAAo', 'oAoAoAAo', 'oooooooo', '........']
+    },
     'i-gear': {
       w: 8, h: 8, pal: { A: '#d4a84b' },
       rows: ['..o..o..', '.ooAAoo.', 'oAAAAAAo', '.AA..AA.', '.AA..AA.', 'oAAAAAAo', '.ooAAoo.', '..o..o..']
@@ -400,6 +405,9 @@
 
   /* ---------- 아이템 ---------- */
   var ITEMS = {
+    /* Ch.04-A: 포획 아이템 — 가방에 있으면 골드보다 먼저 소모된다 */
+    capture_net: { id: 'capture_net', name: '포획 그물', type: 'capture', weight: 1, sell: 12, desc: '몬스터에게 던져 포획을 시도한다. 가방에 있으면 골드보다 먼저 소모된다' },
+
     /* 재료 */
     slime_jelly: { id: 'slime_jelly', name: '슬라임 점액', type: 'material', weight: 2, sell: 4, desc: '말랑하고 미끌거리는 젤리 조각' },
     bog_spore: { id: 'bog_spore', name: '독버섯 포자', type: 'material', weight: 1, sell: 6, desc: '숨을 막히게 하는 보랏빛 가루' },
@@ -422,40 +430,41 @@
 
   /* ---------- 몬스터 ---------- */
   var MONSTERS = {
+    /* Ch.04-A: role — atk(공격형 · 2.6초 축) / spd(속도형 · 3.3초 축) */
     slime: {
       id: 'slime', name: '슬라임', sprite: 'slime', hp: 45, atk: 5, def: 0, exp: 15, gold: 10,
-      interval: 2100, capture: 0.5,
-      drops: [{ id: 'slime_jelly', chance: 0.6 }]
+      interval: 2100, capture: 0.5, role: 'atk',
+      drops: [{ id: 'slime_jelly', chance: 0.6 }, { id: 'capture_net', chance: 0.12 }]
     },
     mushroom: {
       id: 'mushroom', name: '독버섯', sprite: 'mushroom', hp: 62, atk: 7, def: 1, exp: 22, gold: 14,
-      interval: 2000, capture: 0.45,
-      drops: [{ id: 'bog_spore', chance: 0.55 }, { id: 'slime_jelly', chance: 0.15 }]
+      interval: 2000, capture: 0.45, role: 'atk',
+      drops: [{ id: 'bog_spore', chance: 0.55 }, { id: 'slime_jelly', chance: 0.15 }, { id: 'capture_net', chance: 0.10 }]
     },
     wolf: {
       id: 'wolf', name: '숲 늑대', sprite: 'wolf', hp: 88, atk: 11, def: 2, exp: 34, gold: 20,
-      interval: 1800, capture: 0.34,
-      drops: [{ id: 'wolf_fang', chance: 0.5 }]
+      interval: 1800, capture: 0.34, role: 'spd',
+      drops: [{ id: 'wolf_fang', chance: 0.5 }, { id: 'capture_net', chance: 0.14 }]
     },
     mudgolem: {
       id: 'mudgolem', name: '머드 골렘', sprite: 'mudgolem', hp: 145, atk: 15, def: 3, exp: 55, gold: 35,
-      interval: 2400, capture: 0.22, elite: true,
-      drops: [{ id: 'clay_core', chance: 0.45 }, { id: 'clay_blade', chance: 0.12 }]
+      interval: 2400, capture: 0.22, elite: true, role: 'atk',
+      drops: [{ id: 'clay_core', chance: 0.45 }, { id: 'clay_blade', chance: 0.12 }, { id: 'capture_net', chance: 0.20 }]
     },
     crab: {
       id: 'crab', name: '산호 게', sprite: 'crab', hp: 100, atk: 13, def: 3, exp: 40, gold: 26,
-      interval: 1900, capture: 0.35,
-      drops: [{ id: 'coral_shard', chance: 0.5 }, { id: 'coral_mail', chance: 0.1 }]
+      interval: 1900, capture: 0.35, role: 'atk',
+      drops: [{ id: 'coral_shard', chance: 0.5 }, { id: 'coral_mail', chance: 0.1 }, { id: 'capture_net', chance: 0.12 }]
     },
     undine: {
       id: 'undine', name: '운디네 정령', sprite: 'undine', hp: 125, atk: 18, def: 2, exp: 60, gold: 38,
-      interval: 1800, capture: 0.3,
-      drops: [{ id: 'undine_tear', chance: 0.45 }, { id: 'tide_sword', chance: 0.1 }]
+      interval: 1800, capture: 0.3, role: 'spd',
+      drops: [{ id: 'undine_tear', chance: 0.45 }, { id: 'tide_sword', chance: 0.1 }, { id: 'capture_net', chance: 0.14 }]
     },
     seahorse: {
       id: 'seahorse', name: '심연 해마', sprite: 'seahorse', hp: 175, atk: 24, def: 4, exp: 90, gold: 55,
-      interval: 2000, capture: 0.24, elite: true,
-      drops: [{ id: 'abyss_scale', chance: 0.5 }, { id: 'abyss_mail', chance: 0.08 }]
+      interval: 2000, capture: 0.24, elite: true, role: 'spd',
+      drops: [{ id: 'abyss_scale', chance: 0.5 }, { id: 'abyss_mail', chance: 0.08 }, { id: 'capture_net', chance: 0.20 }]
     }
   };
 

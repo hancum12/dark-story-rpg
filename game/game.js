@@ -18,14 +18,30 @@
 
   var TICK = 100;                 // 게임 루프 간격(ms)
   var AUTO_INTERVAL = 1300;       // 자동 사냥 공격 간격
-  var COMP_INTERVALS = [2600, 3300]; // Ch.03: 동료 공격 주기 — 슬롯별로 다르게(2.6초·3.3초) 해 동시 겹침 방지
   var MP_REGEN = 1200;            // MP 1 회복 간격
   var RESPAWN_DELAY = 1400;       // 몬스터 재등장
-  var CAPTURE_LINE = 0.3;         // 포획 가능 HP 비율
+  var CAPTURE_LINE = 0.35;        // Ch.04-A: 포획 가능 HP 비율 35% (기존 30% → 35% 통일)
+  var CAPTURE_RETRY_MS = 3000;    // Ch.04-A: 포획 실패 후 재시도 쿨타임 3초
+  var CAPTURE_REFUND_RATE = 0.5;  // Ch.04-A: 포획 실패 시 비용 50% 환급
+  var CAPTURE_GOLD = { normal: 60, elite: 150 };    // 일반 60 G / ★보스 150 G
+  var CAPTURE_SHARDS = { normal: 2, elite: 4 };     // 중복 조각 일반 +2 / ★보스 +4
+  var CAPTURE_ITEM_ID = 'capture_net';              // 가방의 포획 아이템(골드보다 우선 소모)
   var AUTOSAVE_INTERVAL = 5000;
   var CRIT_CHANCE = 0.15;         // Ch.02: 기본 치명타 확률 15% (기본 공격·스킬 공통)
   var CRIT_MULT = 1.6;            // Ch.02: 치명타 배율 1.6배 (기본 공격·스킬 공통)
   var BATTLE_SHAKE_MS = 120;      // Ch.02: 전투 창 전용 셰이크 지속(80~140ms)
+
+  /* Ch.04-A: 동료 역할별 성장 모델
+     · atk(공격형 · 슬라임 계열 등) : 기본 2.6초 축, 레벨업 시 공격력이 뚜렷하게 상승
+     · spd(속도형 · 늑대 계열 등)   : 기본 3.3초 축, 레벨업 시 공격 주기 미세 단축(하한선 유지) + 치명 확률 보정 */
+  var COMP_ROLES = {
+    atk: { id: 'atk', label: '공격형', baseIntervalMs: 2600, atkGain: 1.30, atkFlat: 2, critGain: 0, intervalStep: 0 },
+    spd: { id: 'spd', label: '속도형', baseIntervalMs: 3300, atkGain: 1.12, atkFlat: 1, critGain: 0.05, intervalStep: 90 }
+  };
+  var COMP_INTERVAL_FLOOR = 1800; // 속도형 공격 주기 안전 하한선(ms) — 이보다 빠르지 않다
+  var COMP_CRIT_CAP = 0.40;       // 속도형 치명 확률 상한
+  var GROWTH_SHARDS_PER_LV = 3;   // needShards = level * 3
+  var GROWTH_GOLD_PER_LV = 80;    // needGold = level * 80
 
   var $ = function (id) { return document.getElementById(id); };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
@@ -60,12 +76,63 @@
     cds: {},
     compAcc: {},
     engaged: false,   // Ch.03: 이번 몬스터와 교전 중인가(수동 공격 한 번 이상) — 자동 사냥 중이면 항상 true
+    captureCd: 0,     // Ch.04-A: 포획 재시도 쿨타임(ms)
     lastTap: 0,
     dead: false
   };
 
   /* ---------------- 계산 ---------------- */
   function expNeed(lv) { return 20 + lv * 15; }
+
+  /* ---------------- Ch.04-A: 동료 정규화 · 성장 모델 ---------------- */
+  function defaultRoleOf(monsterId) {
+    var def = MONSTERS[monsterId];
+    var r = def && def.role;
+    return COMP_ROLES[r] ? r : 'atk';
+  }
+
+  /* 구버전(Ch.01~03) 동료의 lv·누락 필드까지 흡수해 새 모델(level·shards·role·baseIntervalMs)로 정규화 */
+  function normalizeCompanion(entry) {
+    if (!entry || !entry.uid || !MONSTERS[entry.monsterId]) return null;
+    var def = MONSTERS[entry.monsterId];
+    var roleId = COMP_ROLES[entry.role] ? entry.role : defaultRoleOf(entry.monsterId);
+    var role = COMP_ROLES[roleId];
+    var lvRaw = (entry.level !== undefined && entry.level !== null) ? entry.level : entry.lv;
+    var level = Math.max(1, Math.floor(lvRaw) || 1);
+    var shards = Math.max(0, Math.floor(entry.shards) || 0);
+    var atk = Math.max(1, Math.floor(entry.atk) || Math.round(def.atk * 0.8));
+    var baseIv = (typeof entry.baseIntervalMs === 'number' && isFinite(entry.baseIntervalMs))
+      ? clamp(Math.round(entry.baseIntervalMs), 1000, 6000)
+      : role.baseIntervalMs;
+    return {
+      uid: String(entry.uid),
+      monsterId: entry.monsterId,
+      name: entry.name || def.name,
+      atk: atk,
+      level: level,
+      shards: shards,
+      role: roleId,
+      baseIntervalMs: baseIv
+    };
+  }
+
+  function companionRole(c) { return COMP_ROLES[c.role] || COMP_ROLES[defaultRoleOf(c.monsterId)]; }
+
+  /* 공격 주기(ms) — 역할 기본값에서 레벨만큼 미세 단축, 안전 하한선 유지 */
+  function companionIntervalMs(c) {
+    var role = companionRole(c);
+    return Math.max(COMP_INTERVAL_FLOOR, c.baseIntervalMs - (c.level - 1) * role.intervalStep);
+  }
+
+  /* 속도형 치명 확률 보정 — 레벨당 +5%, 상한 40% (공격형은 0) */
+  function companionCritChance(c) {
+    var role = companionRole(c);
+    return role.critGain ? Math.min(COMP_CRIT_CAP, (c.level - 1) * role.critGain) : 0;
+  }
+
+  /* 성장 비용 — needShards = level * 3, needGold = level * 80 (둘 다 충족 시 승급) */
+  function needShards(level) { return level * GROWTH_SHARDS_PER_LV; }
+  function needGold(level) { return level * GROWTH_GOLD_PER_LV; }
 
   function stats() {
     var lv = S.level;
@@ -153,16 +220,7 @@
     d.exp = Math.max(0, Math.floor(d.exp) || 0);
     d.gold = Math.max(0, Math.floor(d.gold) || 0);
     d.bag = Array.isArray(d.bag) ? d.bag.filter(function (s) { return s && ITEMS[s.id] && s.qty > 0; }) : [];
-    d.companions = Array.isArray(d.companions) ? d.companions.filter(function (c) { return c && c.uid && MONSTERS[c.monsterId]; }).map(function (c) {
-      /* Ch.03: 이름·공격력·레벨이 빠진 옛 저장값도 기본값으로 되살린다 */
-      return {
-        uid: String(c.uid),
-        monsterId: c.monsterId,
-        name: c.name || MONSTERS[c.monsterId].name,
-        atk: Math.max(1, Math.floor(c.atk) || Math.round(MONSTERS[c.monsterId].atk * 0.8)),
-        lv: Math.max(1, Math.floor(c.lv) || 1)
-      };
-    }) : [];
+    d.companions = Array.isArray(d.companions) ? d.companions.map(normalizeCompanion).filter(Boolean) : [];
     d.party = Array.isArray(d.party) ? d.party.filter(function (uid, i, arr) {
       return arr.indexOf(uid) === i && d.companions.some(function (c) { return c.uid === uid; });
     }).slice(0, 2) : [];
@@ -196,6 +254,7 @@
     RT.acc.respawn = 0;
     RT.engaged = false;   // Ch.03: 새 몬스터 — 수동 공격으로 교전을 시작해야 동료가 달려든다
     RT.compAcc = {};      // 동료 공격 타이머도 새 몬스터와 함께 초기화
+    RT.captureCd = 0;     // Ch.04-A: 새 몬스터와 함께 포획 재시도 쿨타임 초기화
     renderMonster(true);
     if (def.elite) pushLog(def.name + '이(가) 모습을 드러냈다. 강적이다!', 'warn');
   }
@@ -301,24 +360,29 @@
     if (S.hp <= 0) onHeroDown();
   }
 
-  /* Ch.03: 동료 공격 — 런지 모션 + [동료] 로그 + 민트색 미니 데미지 팝업 */
-  function companionAttack(c, slot) {
+  /* Ch.03: 동료 공격 — 런지 모션 + [동료] 로그 + 민트색 미니 데미지 팝업
+     Ch.04-A: 레벨 표기 로그([동료] 슬라임(Lv.2)이 5 데미지!) · 속도형은 치명 확률 보정 */
+  function companionAttack(c) {
     var m = RT.monster;
     if (!m || RT.dead) return;
     allyLunge(c.uid);
-    var dmg = Math.max(1, Math.round(c.atk * (0.85 + Math.random() * 0.3) - m.def.def * 0.5));
-    pushLog('[동료] ' + withSubjectParticle(c.name) + ' ' + dmg + ' 데미지!', 'comp');
-    damageMonster(dmg, 'comp', String(dmg), true);
+    var crit = Math.random() < companionCritChance(c);
+    var dmg = Math.max(1, Math.round(c.atk * (0.85 + Math.random() * 0.3) * (crit ? CRIT_MULT : 1) - m.def.def * 0.5));
+    var tag = c.name + '(Lv.' + c.level + ')' + subjectParticle(c.name);
+    pushLog('[동료] ' + tag + ' ' + dmg + ' 데미지!' + (crit ? ' [치명타]' : ''), crit ? 'crit' : 'comp');
+    damageMonster(dmg, crit ? 'crit' : 'comp', crit ? dmg + '!' : String(dmg), true);
   }
 
-  /* 받침 유무에 따라 '이' 또는 '가'를 붙인다 — 슬라임이 / 늑대가 */
-  function withSubjectParticle(name) {
+  /* 받침 유무에 따라 '이' 또는 '가'를 돌려준다 — 슬라임이 / 늑대가 */
+  function subjectParticle(name) {
     var s = String(name || '');
-    if (!s) return '';
+    if (!s) return '이(가)';
     var code = s.charCodeAt(s.length - 1);
-    if (code < 0xAC00 || code > 0xD7A3) return s + '이(가)';
-    return s + ((code - 0xAC00) % 28 > 0 ? '이' : '가');
+    if (code < 0xAC00 || code > 0xD7A3) return '이(가)';
+    return (code - 0xAC00) % 28 > 0 ? '이' : '가';
   }
+
+  function withSubjectParticle(name) { return String(name || '') + subjectParticle(name); }
 
   function allyLunge(uid) {
     var el = document.querySelector('.ally-unit[data-uid="' + uid + '"]');
@@ -374,49 +438,85 @@
   }
 
   /* ---------------- 포획 ---------------- */
+  function captureTier(def) { return def && def.elite ? 'elite' : 'normal'; }
+  function captureGoldCost(def) { return CAPTURE_GOLD[captureTier(def)]; }
+  function captureShardGain(def) { return CAPTURE_SHARDS[captureTier(def)]; }
+  function captureItemQty() {
+    var slot = S.bag.filter(function (s) { return s.id === CAPTURE_ITEM_ID; })[0];
+    return slot ? slot.qty : 0;
+  }
+
   function updateCaptureBtn() {
     var btn = $('captureBtn');
     var hint = $('captureHint');
     var m = RT.monster;
-    var ready = !!(m && !RT.dead && m.hp / m.maxHp <= CAPTURE_LINE);
+    var inRange = !!(m && !RT.dead && m.hp / m.maxHp <= CAPTURE_LINE);
+    var cooling = RT.captureCd > 0;
+    var ready = inRange && !cooling;
     btn.disabled = !ready;
     btn.classList.toggle('ready', ready);
-    hint.textContent = ready ? '지금 포획 가능!' : '30% 이하 가능';
+    btn.classList.toggle('cooling', inRange && cooling);
+    if (inRange && cooling) {
+      hint.textContent = '재시도 ' + (RT.captureCd / 1000).toFixed(1) + '초';
+    } else {
+      hint.textContent = ready ? '지금 포획 가능!' : '35% 이하 가능';
+    }
     hint.classList.toggle('on', ready);
   }
 
   function tryCapture() {
     var m = RT.monster;
     if (!m || RT.dead) return;
-    var ratio = m.hp / m.maxHp;
-    if (ratio > CAPTURE_LINE) {
-      toast('HP 30% 이하일 때만 포획할 수 있다');
+    if (RT.captureCd > 0) {
+      toast('포획 재시도까지 ' + (RT.captureCd / 1000).toFixed(1) + '초 남았다');
       return;
     }
-    var chance = clamp(m.def.capture + (CAPTURE_LINE - ratio) * 0.9, 0.1, 0.95);
-    var st = stats();
+    var ratio = m.hp / m.maxHp;
+    if (ratio > CAPTURE_LINE) {
+      toast('HP 35% 이하일 때만 포획할 수 있다');
+      return;
+    }
+    var def = m.def;
+    var costG = captureGoldCost(def);
+    /* 비용 우선순위: 가방의 포획 아이템 우선 차감 → 없을 때만 골드 차감 */
+    var usedItem = captureItemQty() > 0;
+    if (usedItem) {
+      removeItem(CAPTURE_ITEM_ID, 1);
+    } else {
+      if (S.gold < costG) {
+        toast('골드가 부족하다 (포획 비용 ' + costG + ' G)');
+        return;
+      }
+      S.gold -= costG;
+    }
+    RT.captureCd = CAPTURE_RETRY_MS;   /* 성공·실패 모두 3초 재시도 쿨타임 */
+    renderTop();
+    var chance = clamp(def.capture + (CAPTURE_LINE - ratio) * 0.9, 0.1, 0.95);
 
     if (Math.random() < chance) {
-      var name = m.def.name;
-      var existing = S.companions.filter(function (c) { return c.monsterId === m.def.id; })[0];
+      var name = def.name;
+      var existing = S.companions.filter(function (c) { return c.monsterId === def.id; })[0];
       if (existing) {
-        existing.lv += 1;
-        existing.atk = Math.round(existing.atk * 1.25);
-        pushLog(name + ' 포획! 같은 동료가 있어 강화되었다 (Lv.' + existing.lv + ' · 공격력 +25%)', 'cap');
-        popup('hero', '동료 강화!', 'cap');
+        /* Ch.04-A: 이미 보유한 종이면 새 슬롯을 늘리지 않고 조각으로 변환 (일반 +2 · ★보스 +4) */
+        var gain = captureShardGain(def);
+        existing.shards += gain;
+        pushLog('[포획] ' + name + ' 중복 → 조각 +' + gain, 'cap');
+        popup('hero', '조각 +' + gain, 'cap');
+        toast(name + ' 중복 — 조각 +' + gain);
       } else {
         var uid = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 999);
-        var atk = Math.round(m.def.atk * 0.8);
-        S.companions.push({ uid: uid, monsterId: m.def.id, name: name, atk: atk, lv: 1 });
-        pushLog(name + ' 포획 성공! 동료가 되었다 (공격력 ' + atk + ')', 'cap');
+        var comp = normalizeCompanion({ uid: uid, monsterId: def.id, name: name, atk: Math.round(def.atk * 0.8), level: 1, shards: 0 });
+        S.companions.push(comp);
+        pushLog('[포획] ' + name + ' 영입 → 동료 등록 (Lv.1 · ' + companionRole(comp).label + ')', 'cap');
         popup('hero', '포획 성공!', 'cap');
+        toast(name + ' 포획 성공!');
         if (S.party.length < 2) {
           S.party.push(uid);
           pushLog(name + '이(가) 파티에 합류했다', 'cap');
         }
       }
       S.stats.captures += 1;
-      S.exp += Math.round(m.def.exp * 0.5);
+      S.exp += Math.round(def.exp * 0.5);
       RT.monster = null;
       RT.acc.respawn = 1200;
       $('monSprite').classList.add('dead');
@@ -426,10 +526,19 @@
       renderAll();
       save();
     } else {
-      pushLog('포획 실패… ' + m.def.name + '이(가) 날뛴다!', 'warn');
+      /* 실패: 비용 50% 환급 — 골드로 냈으면 골드 절반, 아이템으로 냈으면 같은 금액을 골드로 보전 */
+      var refund = Math.floor(costG * CAPTURE_REFUND_RATE);
+      S.gold += refund;
+      var failMsg = usedItem
+        ? '포획 실패… ' + withSubjectParticle(def.name) + ' 날뛴다! 그물 소모 · ' + refund + ' G 보전'
+        : '포획 실패… ' + withSubjectParticle(def.name) + ' 날뛴다! ' + refund + ' G 환급';
+      pushLog(failMsg, 'warn');
+      toast('포획 실패 — ' + refund + ' G 환급 · 3초 뒤 재시도');
       popup('mon', '포획 실패', 'miss');
+      renderTop();
       save();
       monsterAttack();
+      updateCaptureBtn();
     }
   }
 
@@ -841,18 +950,21 @@
       return head + '<div class="item empty"><span class="tiny muted">가방이 비어 있다. 몬스터를 처치해 재료를 모으자.</span></div>';
     }
 
-    var order = { weapon: 0, armor: 1, material: 2 };
+    var order = { weapon: 0, armor: 1, capture: 2, material: 3 };
     var list = S.bag.slice().sort(function (a, b) {
       return order[ITEMS[a.id].type] - order[ITEMS[b.id].type];
     });
 
     return head + list.map(function (slot) {
       var it = ITEMS[slot.id];
-      var icon = it.type === 'weapon' ? 'i-sword' : it.type === 'armor' ? 'i-shield' : 'i-gem';
+      var icon = it.type === 'weapon' ? 'i-sword' : it.type === 'armor' ? 'i-shield' : it.type === 'capture' ? 'i-net' : 'i-gem';
       var stat = it.type === 'weapon' ? '공격력 +' + it.atk
         : it.type === 'armor' ? '방어력 +' + it.def
+        : it.type === 'capture' ? '포획 아이템 · 골드보다 우선 소모'
         : '재료';
       var rw = it.runeword ? ' · ' + RUNEWORDS[it.runeword].name.replace('룬워드 · ', '') : '';
+      var equipBtn = (it.type === 'weapon' || it.type === 'armor')
+        ? '<button class="mini" type="button" data-act="equip" data-id="' + it.id + '">장착</button>' : '';
       return (
         '<div class="item">' +
         '<span class="ico">' + DS.spriteSvg(icon) + '</span>' +
@@ -861,8 +973,8 @@
         '<span class="sub" style="display:block">' + stat + ' · 무게 ' + it.weight + ' · ' + it.sell + ' G' + rw + '</span>' +
         '</span>' +
         '<span class="acts">' +
-        (it.type === 'material' ? '' : '<button class="mini" type="button" data-act="equip" data-id="' + it.id + '">장착</button>') +
-        '<button class="mini' + (it.type === 'material' ? '' : ' gold') + '" type="button" data-act="sell" data-id="' + it.id + '">판매</button>' +
+        equipBtn +
+        '<button class="mini' + (it.type === 'material' || it.type === 'capture' ? '' : ' gold') + '" type="button" data-act="sell" data-id="' + it.id + '">판매</button>' +
         '</span></div>'
       );
     }).join('');
@@ -874,24 +986,38 @@
       '<div class="card" style="margin-bottom:7px">' +
       '<div class="card-title"><span>파티 편성 ' + S.party.length + '/2</span>' +
       '<span class="tag">공격력 보너스 +' + st.partyBonus + '</span></div>' +
-      '<div class="card-desc">편성한 동료는 전투 창 기사 옆에 나란히 서서, 슬롯마다 2.6초·3.3초 간격으로 스스로 몬스터를 공격한다. 동료의 공격력 절반만큼은 내 공격력에도 더해진다.</div>' +
+      '<div class="card-desc">편성 동료는 기사 옆에서 스스로 공격한다(공격형 2.6초 · 속도형 3.3초). 강화에는 조각(레벨×3)과 골드(레벨×80)가 든다.</div>' +
       '</div>';
 
     if (!S.companions.length) {
-      return head + '<div class="item empty"><span class="tiny muted">아직 동료가 없다. 몬스터 HP를 30% 이하로 만든 뒤 [포획 시도]를 눌러 보자.</span></div>';
+      return head + '<div class="item empty"><span class="tiny muted">아직 동료가 없다. 몬스터 HP를 35% 이하로 만든 뒤 [포획 시도]를 눌러 보자.</span></div>';
     }
 
     return head + S.companions.map(function (c) {
       var inParty = S.party.indexOf(c.uid) >= 0;
       var def = MONSTERS[c.monsterId];
+      var role = companionRole(c);
+      var ns = needShards(c.level);
+      var ng = needGold(c.level);
+      var canUp = c.shards >= ns && S.gold >= ng;
+      var ivSec = (companionIntervalMs(c) / 1000).toFixed(1);
+      var crit = companionCritChance(c);
+      var critTxt = crit > 0 ? ' · 치명 ' + Math.round(crit * 100) + '%' : '';
       return (
-        '<div class="ally' + (inParty ? ' inparty' : '') + '">' +
+        '<div class="ally' + (inParty ? ' inparty' : '') + '" data-uid="' + escapeHtml(c.uid) + '">' +
         '<span class="pic">' + DS.spriteSvg(def.sprite) + '</span>' +
         '<span class="grow">' +
-        '<span class="nm">' + c.name + ' <span class="tiny muted">Lv.' + c.lv + '</span></span>' +
-        '<span class="sub" style="display:block">공격력 <span class="atk">' + c.atk + '</span> · 보너스 +' + Math.floor(c.atk / 2) + '</span>' +
+        '<span class="nm">' + c.name +
+        ' <span class="lvtag">Lv.' + c.level + '</span>' +
+        ' <span class="roletag ' + role.id + '">' + role.label + '</span></span>' +
+        '<span class="sub" style="display:block">공격력 <span class="atk">' + c.atk + '</span> · 보너스 +' + Math.floor(c.atk / 2) + ' · ' + ivSec + '초' + critTxt + '</span>' +
+        '<span class="growth">' +
+        '<span class="gcell shardc' + (c.shards >= ns ? ' ok' : '') + '">조각 <b>' + c.shards + '/' + ns + '</b></span>' +
+        '<span class="gcell goldc' + (S.gold >= ng ? ' ok' : '') + '">골드 <b>' + ng + '</b></span>' +
+        '<button class="mini up gold' + (canUp ? '' : ' off') + '" type="button" data-act="promote" data-id="' + escapeHtml(c.uid) + '" aria-disabled="' + (canUp ? 'false' : 'true') + '">강화</button>' +
         '</span>' +
-        '<button class="mini' + (inParty ? '' : ' gold') + '" type="button" data-act="party" data-id="' + c.uid + '"' +
+        '</span>' +
+        '<button class="mini' + (inParty ? '' : ' gold') + '" type="button" data-act="party" data-id="' + escapeHtml(c.uid) + '"' +
         (!inParty && S.party.length >= 2 ? ' disabled' : '') + '>' + (inParty ? '파티 해제' : '파티 편성') + '</button>' +
         '</div>'
       );
@@ -962,6 +1088,7 @@
     if (act === 'unequip') { unequipItem(id); return; }
     if (act === 'sell') { sellItem(id); return; }
     if (act === 'party') { toggleParty(id); return; }
+    if (act === 'promote') { promoteCompanion(id); return; }
     if (act === 'save') { save(true); return; }
     if (act === 'reset') { handleReset(); return; }
   }
@@ -1047,6 +1174,31 @@
     save();
   }
 
+  /* Ch.04-A: 동료 강화 — needShards(level×3)·needGold(level×80) 둘 다 충족 시 승급 */
+  function promoteCompanion(uid) {
+    var c = S.companions.filter(function (x) { return x.uid === uid; })[0];
+    if (!c) return;
+    var ns = needShards(c.level);
+    var ng = needGold(c.level);
+    var lacks = [];
+    if (c.shards < ns) lacks.push('조각 ' + c.shards + '/' + ns);
+    if (S.gold < ng) lacks.push('골드 ' + S.gold + '/' + ng);
+    if (lacks.length) {
+      toast('강화 불가 — ' + lacks.join(' · ') + ' 부족');
+      return;
+    }
+    var role = companionRole(c);
+    c.shards -= ns;
+    S.gold -= ng;
+    c.level += 1;
+    var beforeAtk = c.atk;
+    c.atk = Math.max(c.atk + role.atkFlat, Math.round(c.atk * role.atkGain));
+    pushLog('[동료] ' + c.name + '(Lv.' + c.level + ') 강화! 공격력 ' + beforeAtk + '→' + c.atk, 'gold');
+    toast(c.name + ' Lv.' + c.level + ' 강화 완료! 공격력 ' + c.atk);
+    renderAll();
+    save();
+  }
+
   function handleReset() {
     if (!UI.resetArmed) {
       UI.resetArmed = true;
@@ -1067,6 +1219,7 @@
     RT.cds = {};
     RT.compAcc = {};
     RT.engaged = false;
+    RT.captureCd = 0;
     RT.dead = false;
     RT.acc = { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 };
     $('heroSprite').classList.remove('dead');
@@ -1085,6 +1238,7 @@
     for (var k in RT.cds) {
       if (RT.cds[k] > 0) RT.cds[k] = Math.max(0, RT.cds[k] - dt);
     }
+    if (RT.captureCd > 0) RT.captureCd = Math.max(0, RT.captureCd - dt);
 
     if (!RT.dead) {
       var st = stats();
@@ -1097,10 +1251,10 @@
       if (RT.monster) {
         /* Ch.03: 자동 사냥 중이거나 플레이어가 수동 공격한 교전에서만 동료가 공격한다 */
         if (S.auto || RT.engaged) {
-          st.party.forEach(function (c, slot) {
-            var iv = COMP_INTERVALS[slot] || COMP_INTERVALS[COMP_INTERVALS.length - 1];
+          st.party.forEach(function (c) {
+            var iv = companionIntervalMs(c);   /* Ch.04-A: 역할 기본 주기(2.6초·3.3초)에서 속도형은 레벨만큼 단축 */
             var t = (RT.compAcc[c.uid] || 0) + dt;
-            if (t >= iv) { t = 0; companionAttack(c, slot); }
+            if (t >= iv) { t = 0; companionAttack(c); }
             RT.compAcc[c.uid] = t;
           });
         }
