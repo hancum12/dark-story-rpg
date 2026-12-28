@@ -23,6 +23,7 @@
   var CAPTURE_LINE = 0.35;        // Ch.04-A: 포획 가능 HP 비율 35% (기존 30% → 35% 통일)
   var CAPTURE_RETRY_MS = 3000;    // Ch.04-A: 포획 실패 후 재시도 쿨타임 3초
   var CAPTURE_REFUND_RATE = 0.5;  // Ch.04-A: 포획 실패 시 비용 50% 환급
+  var AUTO_HEAL_LINE = 0.45;      // Ch.04-B: 자동 사냥 스킬 우선순위 — 기사 HP 45% 이하이면 치유의 숨결 최우선
   var CAPTURE_GOLD = { normal: 60, elite: 150 };    // 일반 60 G / ★보스 150 G
   var CAPTURE_SHARDS = { normal: 2, elite: 4 };     // 중복 조각 일반 +2 / ★보스 +4
   var CAPTURE_ITEM_ID = 'capture_net';              // 가방의 포획 아이템(골드보다 우선 소모)
@@ -56,6 +57,7 @@
       mp: 30,
       gold: 0,
       region: 'clay-forest',
+      currentFloor: 1,       // Ch.04-B: 현재 층 — 지역(region)의 floor 와 항상 짝이 맞게 정규화
       auto: true,
       bag: [],
       equipped: { weapon: 'rusty_sword', armor: 'leather_vest' },
@@ -72,6 +74,7 @@
 
   var RT = {
     monster: null,
+    gen: 0,           // Ch.04-B: 전투 대상 세대 — 이전 대상의 지연 타이머를 무효화하는 표식
     acc: { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 },
     cds: {},
     compAcc: {},
@@ -229,9 +232,19 @@
       var id = d.equipped[slot];
       if (id && (!ITEMS[id] || ITEMS[id].type !== slot)) d.equipped[slot] = null;
     });
-    if (!REGIONS.some(function (r) { return r.id === d.region; })) d.region = 'clay-forest';
+    /* Ch.04-B: 층 정보(currentFloor)와 지역 ID(region)를 항상 짝이 맞게 정규화한다.
+       · region 이 유효하면 그 지역의 floor 로 currentFloor 를 맞춘다(지역이 우선).
+       · region 이 없거나 깨졌으면 currentFloor 로 지역을 찾고, 그것도 없으면 1층(클레이 숲). */
+    var floorRaw = Math.floor(Number(d.currentFloor));
+    var regionValid = REGIONS.some(function (r) { return r.id === d.region; });
+    if (!regionValid) {
+      var byFloor = REGIONS.filter(function (r) { return r.floor === floorRaw; })[0];
+      d.region = byFloor ? byFloor.id : REGIONS[0].id;
+    }
+    d.currentFloor = regionOf(d.region).floor;
     d.log = Array.isArray(d.log) ? d.log.filter(function (l) { return l && typeof l.t === 'string'; }).slice(-3) : [];
     d.stats = (d.stats && typeof d.stats === 'object') ? d.stats : { kills: 0, captures: 0, deaths: 0 };
+    /* Ch.04-B: 자동 사냥 옵션 기본값은 ON — 저장에 없거나 깨졌으면 켜진 상태로 복원 */
     d.auto = d.auto !== false;
 
     S = d;
@@ -244,6 +257,7 @@
 
   /* ---------------- 전투 ---------------- */
   function spawn() {
+    RT.gen += 1;          // Ch.04-B: 새 전투 대상 — 이전 대상의 지연된 연출 타이머를 무효화
     var region = regionOf(S.region);
     var id = weightedPick(region.spawn);
     var def = MONSTERS[id];
@@ -453,39 +467,48 @@
     var inRange = !!(m && !RT.dead && m.hp / m.maxHp <= CAPTURE_LINE);
     var cooling = RT.captureCd > 0;
     var ready = inRange && !cooling;
+    /* Ch.04-B: 자동 사냥 중 그물이 없으면 자동 포획을 건너뛰고, 버튼은 "35% 이하 가능" 안내로 수동 클릭을 기다린다 */
+    var autoWaitNoNet = ready && S.auto && captureItemQty() <= 0;
     btn.disabled = !ready;
     btn.classList.toggle('ready', ready);
     btn.classList.toggle('cooling', inRange && cooling);
+    btn.classList.toggle('auto-wait', autoWaitNoNet);
     if (inRange && cooling) {
       hint.textContent = '재시도 ' + (RT.captureCd / 1000).toFixed(1) + '초';
+    } else if (autoWaitNoNet) {
+      hint.textContent = '35% 이하 가능';
     } else {
       hint.textContent = ready ? '지금 포획 가능!' : '35% 이하 가능';
     }
-    hint.classList.toggle('on', ready);
+    hint.classList.toggle('on', ready && !autoWaitNoNet);
   }
 
-  function tryCapture() {
+  function tryCapture(autoOnly) {
+    var isAuto = autoOnly === true;   /* Ch.04-B: 자동 포획 판정(그물 전용) — 버튼 클릭 이벤트는 이 값이 true 가 아니다 */
     var m = RT.monster;
-    if (!m || RT.dead) return;
+    if (!m || RT.dead) return false;
     if (RT.captureCd > 0) {
-      toast('포획 재시도까지 ' + (RT.captureCd / 1000).toFixed(1) + '초 남았다');
-      return;
+      if (!isAuto) toast('포획 재시도까지 ' + (RT.captureCd / 1000).toFixed(1) + '초 남았다');
+      return false;
     }
     var ratio = m.hp / m.maxHp;
     if (ratio > CAPTURE_LINE) {
-      toast('HP 35% 이하일 때만 포획할 수 있다');
-      return;
+      if (!isAuto) toast('HP 35% 이하일 때만 포획할 수 있다');
+      return false;
     }
     var def = m.def;
     var costG = captureGoldCost(def);
+    var netQty = captureItemQty();
+    /* Ch.04-B: 자동 포획 가드레일 — 그물이 없으면 건너뛴다. 자동 사냥은 절대 골드를 차감하지 않는다 */
+    if (isAuto && netQty <= 0) return false;
     /* 비용 우선순위: 가방의 포획 아이템 우선 차감 → 없을 때만 골드 차감 */
-    var usedItem = captureItemQty() > 0;
+    var usedItem = netQty > 0;
     if (usedItem) {
       removeItem(CAPTURE_ITEM_ID, 1);
     } else {
       if (S.gold < costG) {
-        toast('골드가 부족하다 (포획 비용 ' + costG + ' G)');
-        return;
+        if (!isAuto) toast('골드가 부족하다 (포획 비용 ' + costG + ' G)');
+        return false;
       }
       S.gold -= costG;
     }
@@ -598,6 +621,55 @@
     save();
   }
 
+  /* ---------------- Ch.04-B: 자동 사냥 스킬 우선순위 · 자동 포획 가드레일 ---------------- */
+  /* 스킬을 지금 쓸 수 있는가 — 쿨타임 0 · MP 충분 (치유는 HP가 가득 차지 않았을 때만) */
+  function skillReady(id, st) {
+    var sk = SKILLS.filter(function (s) { return s.id === id; })[0];
+    if (!sk) return false;
+    if ((RT.cds[id] || 0) > 0) return false;
+    if (S.mp < sk.mp) return false;
+    if (sk.type === 'heal' && S.hp >= st.maxHp) return false;
+    return true;
+  }
+
+  /* 자동 공격 타이밍(AUTO_INTERVAL)마다 호출 — 우선순위
+     ① 기사 HP 45% 이하 + 치유의 숨결 준비 → 치유의 숨결(최우선)
+     ② 화염 베기  ③ 강타  (모두 MP·쿨타임 준비 시)  → 다 없으면 기본 공격
+     ※ useSkill()을 그대로 호출하므로 이펙트·셰이크·치명타(15%·1.6배)·쿨타임 표시가 기존 그대로 연동된다. */
+  function autoAttack() {
+    if (RT.dead) return;
+    var st = stats();
+    var hpRatio = S.hp / st.maxHp;
+    if (hpRatio <= AUTO_HEAL_LINE && skillReady('heal', st)) {
+      RT.acc.player = 0;
+      useSkill('heal');
+      return;
+    }
+    if (skillReady('flame', st)) {
+      RT.acc.player = 0;
+      useSkill('flame');
+      return;
+    }
+    if (skillReady('strike', st)) {
+      RT.acc.player = 0;
+      useSkill('strike');
+      return;
+    }
+    basicAttack();   /* 통과하면 basicAttack 이 RT.acc.player 를 0으로 되돌린다 */
+  }
+
+  /* 자동 포획 발동 조건: S.auto === true && 몬스터 HP <= 35% && 그물 > 0 && 재시도 쿨타임 만료.
+     그물이 없으면 건너뛴다 — 자동 사냥은 절대 골드로 포획하지 않는다(수동 클릭 대기). */
+  function autoCaptureReady() {
+    if (!S.auto || RT.dead) return false;
+    var m = RT.monster;
+    if (!m) return false;
+    if (m.hp / m.maxHp > CAPTURE_LINE) return false;
+    if (RT.captureCd > 0) return false;
+    if (captureItemQty() <= 0) return false;
+    return true;
+  }
+
   /* ---------------- 렌더 ---------------- */
   function renderAll() {
     renderTop();
@@ -614,6 +686,7 @@
     var r = regionOf(S.region);
     $('regionName').textContent = r.label;
     $('app').setAttribute('data-region', S.region);
+    $('app').setAttribute('data-floor', String(r.floor));   /* Ch.04-B: 층(지역) 전환 동기화 표식 */
     $('lvChip').textContent = 'Lv.' + S.level;
     $('goldChip').textContent = S.gold + ' G';
     var w = weightUsed();
@@ -651,10 +724,12 @@
     var m = RT.monster;
     var el = $('monSprite');
     el.innerHTML = m ? DS.spriteSvg(m.def.sprite) : '';
-    el.classList.remove('dead', 'hit');
+    el.classList.remove('dead', 'hit', 'attack');
     if (m) {
+      var gen = RT.gen;
       el.classList.add('spawn');
-      setTimeout(function () { el.classList.remove('spawn'); }, 400);
+      /* Ch.04-B: 대상이 바뀐 뒤 도착한 이전 타이머는 새 몬스터의 등장 연출을 건드리지 않는다 */
+      setTimeout(function () { if (RT.gen === gen) el.classList.remove('spawn'); }, 400);
     }
   }
 
@@ -779,18 +854,20 @@
 
   function shake(who) {
     var el = $(who === 'mon' ? 'monSprite' : 'heroSprite');
+    var gen = RT.gen;
     el.classList.remove('hit');
     void el.offsetWidth;
     el.classList.add('hit');
-    setTimeout(function () { el.classList.remove('hit'); }, 300);
+    setTimeout(function () { if (who !== 'mon' || RT.gen === gen) el.classList.remove('hit'); }, 300);
   }
 
   function lunge(who) {
     var el = $(who === 'mon' ? 'monSprite' : 'heroSprite');
+    var gen = RT.gen;
     el.classList.remove('attack');
     void el.offsetWidth;
     el.classList.add('attack');
-    setTimeout(function () { el.classList.remove('attack'); }, 320);
+    setTimeout(function () { if (who !== 'mon' || RT.gen === gen) el.classList.remove('attack'); }, 320);
   }
 
   /* ---------------- Ch.02: 전투 손맛 연출 ---------------- */
@@ -913,7 +990,13 @@
   }
 
   function panelHunt() {
-    return REGIONS.map(function (r) {
+    /* Ch.04-B: 자동 사냥 규칙을 사냥 탭 맨 위에 짧게 안내 */
+    var note =
+      '<div class="hunt-note" id="huntNote">' +
+      '<b>자동 사냥 규칙</b> · HP 45% 이하 <b>치유의 숨결</b> → <b>화염 베기</b> → <b>강타</b> 순서로 발동<br>' +
+      'HP 35% 이하에서 <b>포획 그물</b>이 있으면 자동 포획 · 그물이 없으면 골드를 쓰지 않고 수동 클릭 대기' +
+      '</div>';
+    return note + REGIONS.map(function (r) {
       var cur = r.id === S.region;
       var mons = r.spawn.map(function (s) {
         var d = MONSTERS[s.id];
@@ -1093,15 +1176,36 @@
     if (act === 'reset') { handleReset(); return; }
   }
 
+  /* Ch.04-B: 층(지역) 전환 준비 — 이전 전투 대상의 팝업·이펙트·타이머·교전 상태를 모두 비운다 */
+  function clearBattleTransient() {
+    ['fxLayer', 'popupLayer'].forEach(function (id) {
+      var layer = $(id);
+      if (layer) layer.innerHTML = '';
+    });
+    RT.acc.player = 0;
+    RT.acc.mon = 0;
+    RT.acc.respawn = 0;
+    RT.engaged = false;
+    RT.compAcc = {};
+    RT.captureCd = 0;
+    RT.lastTap = 0;
+    var monEl = $('monSprite');
+    if (monEl) monEl.classList.remove('hit', 'attack', 'spawn');
+  }
+
   function changeRegion(id) {
-    if (S.region === id) return;
-    S.region = id;
     var r = regionOf(id);
+    if (S.region === r.id) return;
+    S.region = r.id;
+    S.currentFloor = r.floor;           /* Ch.04-B: 지역과 층 정보를 항상 함께 갱신 */
+    clearBattleTransient();             /* 이전 대상의 팝업·이펙트·타이머·교전·포획 쿨타임 초기화 */
+    RT.monster = null;
+    S.log = [];                         /* 이전 층 대상 이름이 새 층 로그에 남지 않는다 */
     pushLog(r.label + '에 들어섰다.' + (S.level < r.rec ? ' (권장 Lv.' + r.rec + ')' : ''), 'gold');
-    spawn();
+    spawn();                            /* 새 층 몬스터로 이름·스프라이트·HP 바·타일 배경까지 한 번에 동기화 */
     renderAll();
     save();
-    toast(r.label + '으로 이동');
+    toast(r.label + '으로 이동' + (S.level < r.rec ? ' · 권장 Lv.' + r.rec : ''));
   }
 
   function equipItem(id) {
@@ -1261,8 +1365,11 @@
 
         if (RT.monster && S.auto) {
           RT.acc.player += dt;
-          if (RT.acc.player >= AUTO_INTERVAL) basicAttack();
+          if (RT.acc.player >= AUTO_INTERVAL) autoAttack();   /* Ch.04-B: 스킬 우선순위 → 기본 공격 */
         }
+
+        /* Ch.04-B: 자동 포획 — 위 공격으로 HP가 35% 이하가 되면 같은 틱에 그물 1개로 판정(그물 없으면 건너뜀) */
+        if (RT.monster && autoCaptureReady()) tryCapture(true);
 
         if (RT.monster) {
           RT.acc.mon += dt;

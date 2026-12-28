@@ -7,6 +7,8 @@
 
 ![Ch.04-A 동료 성장 · 중복 조각 미리보기](../assets/ch04-growth-preview.png)
 
+> **Ch.04-B 추가분 (이 장 끝 `4.13` 절)** — 자동 사냥이 **치유의 숨결 → 화염 베기 → 강타** 우선순위로 스킬을 쓰고, **포획 그물이 있을 때만** 자동 포획합니다(그물이 없으면 골드를 쓰지 않고 수동 클릭 대기). 또 **운디네 해안 - 2층** 이동 때 전투 대상·로그·배경 타일·저장(`currentFloor`)을 완전히 동기화합니다.
+
 <sub>▲ 4장 실제 플레이 화면 (390×844, DPR 3) — 슬라임을 중복 포획해 `[포획] 슬라임 중복 → 조각 +2` 로그가 남고, `[동료]` 탭 카드에 **Lv.1 · 공격형 · 조각 3/3 · 골드 80 · 강화** 버튼이 준비된 모습. 상단 골드가 `310 G → 250 G`로 줄었다(일반 포획 비용 60 G)</sub>
 
 ---
@@ -574,3 +576,253 @@ if (S.auto || RT.engaged) {
   - 효과음(BGM·타격음·포획 성공음)은 여전히 없다.
 - **다음 장 예고 (Ch.04-B)**
   - 가방의 **장비 비교**(현재 장비 vs 후보 장비 능력치 차이)와 **효과음**, 그리고 동료가 맞고 쓰러지는 전투를 이어 붙입니다.
+  - *(실제 `Ch.04-B`는 아래 `4.13` 절의 **자동 사냥 포획 가드레일 · 스킬 우선순위 · 운디네 해안 2층 동기화**로 먼저 진행했습니다. 동료 HP·효과음·장비 비교는 다음 장으로 이어집니다.)*
+
+---
+
+## 4.13 [Ch.04-B] 자동 사냥 포획 가드레일 · 스킬 우선순위 · 운디네 해안 2층 동기화
+
+![Ch.04-B 운디네 해안 - 2층 미리보기](../assets/ch04b-undine-preview.png)
+
+<sub>▲ Ch.04-B 실제 플레이 화면 (390×844, DPR 3) — `운디네 해안 - 2층` 해안 타일, ★심연 해마(`16/175`, 금색 고리), 동료 슬라임·숲 늑대, `자동 사냥 ON`, 전투 로그 3줄 **`화염 베기! 심연 해마에게 92 데미지!` · `[동료] 슬라임(Lv.2)이 5 데미지!` · `강타! 심연 해마에게 62 데미지!`**, 사냥 탭의 `운디네 해안 - 2층` 현재 카드. 가방에 그물이 없어 포획 버튼은 `35% 이하 가능`(수동 클릭 대기) 상태다</sub>
+
+> 4장-A까지 자동 사냥은 **기본 공격만** 반복했고, 포획은 항상 손으로 눌러야 했습니다. 4장-B에서는 ① 자동 사냥이 **스킬을 우선순위대로** 쓰게 하고, ② 자동 포획은 **포획 그물이 있을 때만** 돌아가게 막고(골드는 절대 자동으로 쓰지 않음), ③ **운디네 해안 - 2층**으로 옮길 때 이름·스프라이트·HP 바·로그·팝업·포획 상태·타일 배경이 한 번에 바뀌도록 맞춥니다.
+
+### (1) 이번에 더한 규칙 세 가지
+
+| 규칙 | 정확한 조건 | 결과 |
+|---|---|---|
+| **자동 포획** | `S.auto === true` **그리고** 몬스터 HP ≤ **35%** **그리고** 가방에 **포획 그물 ≥ 1** **그리고** 재시도 쿨타임(`RT.captureCd`) 만료 | 그물 **1개 차감 후** 기존 확률로 판정. 성공·중복은 기존 로그 그대로(`[포획] 슬라임 중복 → 조각 +2`), 실패는 기존 규칙 그대로(50% 골드 보전 · **3초 쿨타임**) |
+| **그물 0개 가드레일** | 위 조건 중 그물이 0이면 **아무 일도 하지 않는다** | 골드 **변동 0**. 버튼은 `35% 이하 가능` 안내로 **수동 클릭 대기**(누르면 그때만 60 G/150 G 사용) |
+| **자동 스킬 우선순위** | `S.auto === true`일 때 자동 공격 타이밍(**1.3초**)마다 위에서부터 확인 | ① 기사 HP **45% 이하** + `치유의 숨결` 준비 → **치유의 숨결** ② `화염 베기` ③ `강타` → 셋 다 안 되면 기본 공격 |
+
+### (2) 자동 포획 가드레일 — `autoCaptureReady()` + `tryCapture(true)`
+
+자동 포획은 새 함수를 또 만들지 않고, 손으로 누르는 `tryCapture()`에 **`autoOnly` 인자**를 하나 더해 같은 판정 코드를 씁니다. 대신 자동일 때는 **그물이 없으면 첫머리에서 즉시 `return false`** — 골드로 대신 내는 길을 아예 열어 두지 않습니다.
+
+```js
+/* 자동 포획 발동 조건: S.auto === true && 몬스터 HP <= 35% && 그물 > 0 && 재시도 쿨타임 만료 */
+function autoCaptureReady() {
+  if (!S.auto || RT.dead) return false;
+  var m = RT.monster;
+  if (!m) return false;
+  if (m.hp / m.maxHp > CAPTURE_LINE) return false;   // 35% 초과
+  if (RT.captureCd > 0) return false;                // 3초 쿨타임
+  if (captureItemQty() <= 0) return false;           // 그물 0개 → 건너뜀(골드 금지)
+  return true;
+}
+```
+
+```js
+function tryCapture(autoOnly) {
+  var isAuto = autoOnly === true;      // 버튼 클릭 이벤트는 true 가 아니다
+  ...
+  var netQty = captureItemQty();
+  /* Ch.04-B: 자동 포획은 그물이 있을 때만 — 그물이 없으면 골드로 대신하지 않고 건너뜀 */
+  if (isAuto && netQty <= 0) return false;
+  var usedItem = netQty > 0;
+  if (usedItem) {
+    removeItem(CAPTURE_ITEM_ID, 1);
+  } else {
+    if (S.gold < costG) { if (!isAuto) toast('골드가 부족하다 ...'); return false; }
+    S.gold -= costG;
+  }
+  RT.captureCd = CAPTURE_RETRY_MS;     // 성공·실패 모두 3초
+  // ↓ 이후 판정·성공(중복 조각)·실패(50% 보전·monsterAttack)는 4장-A 코드 그대로
+}
+```
+
+`tick()`에서는 **플레이어 자동 공격 바로 다음, 몬스터 공격 바로 전**에 한 줄을 넣습니다. 그래서 이번 틱의 공격으로 HP가 35% 이하가 되면 **같은 틱에** 자동 판정이 이어집니다. 실패하면 `tryCapture()` 안에서 `monsterAttack()`이 불리고 몬스터 공격 타이머가 0으로 돌아가므로 같은 틱에 두 번 맞지 않습니다.
+
+```js
+if (RT.monster && S.auto) {
+  RT.acc.player += dt;
+  if (RT.acc.player >= AUTO_INTERVAL) autoAttack();      // Ch.04-B: 스킬 우선순위 → 기본 공격
+}
+if (RT.monster && autoCaptureReady()) tryCapture(true);   // Ch.04-B: 그물이 있을 때만 자동 포획
+if (RT.monster) { RT.acc.mon += dt; if (RT.acc.mon >= RT.monster.def.interval) monsterAttack(); }
+```
+
+버튼 안내(`updateCaptureBtn()`)에는 **`auto-wait`** 상태를 하나 더했습니다. 자동 사냥 중에 HP가 35% 이하인데 그물이 없으면 버튼은 누를 수 있는(골드 수동 포획) 상태로 두되, 안내는 **`35% 이하 가능`** 으로 차분하게 보여 줍니다. 빨간 점(`.capture-hint.on`)과 빨간 준비 점(`::before`)은 이때 끕니다.
+
+```js
+var autoWaitNoNet = ready && S.auto && captureItemQty() <= 0;
+btn.classList.toggle('auto-wait', autoWaitNoNet);
+if (inRange && cooling) hint.textContent = '재시도 ' + (RT.captureCd / 1000).toFixed(1) + '초';
+else if (autoWaitNoNet) hint.textContent = '35% 이하 가능';
+else hint.textContent = ready ? '지금 포획 가능!' : '35% 이하 가능';
+hint.classList.toggle('on', ready && !autoWaitNoNet);
+```
+
+### (3) 자동 사냥 스킬 우선순위 — `skillReady()` + `autoAttack()`
+
+자동 공격 타이밍(`AUTO_INTERVAL = 1300ms`)에 `basicAttack()` 대신 `autoAttack()`을 부릅니다. `autoAttack()`은 위에서부터 **쓸 수 있는지**(쿨타임 0 · MP 충분 · 치유는 HP가 가득 차지 않았을 때) 확인하고, 되면 **기존 `useSkill()`을 그대로** 호출합니다. 그래서 스킬 이펙트 3종·전투 창 전용 셰이크·치명타(15% · 1.6배)·`7.6s` 중앙 쿨타임 표시가 손으로 쓸 때와 똑같이 따라옵니다.
+
+```js
+function skillReady(id, st) {
+  var sk = SKILLS.filter(function (s) { return s.id === id; })[0];
+  if (!sk) return false;
+  if ((RT.cds[id] || 0) > 0) return false;   // 쿨타임
+  if (S.mp < sk.mp) return false;            // MP
+  if (sk.type === 'heal' && S.hp >= st.maxHp) return false;
+  return true;
+}
+
+function autoAttack() {
+  if (RT.dead) return;
+  var st = stats();
+  var hpRatio = S.hp / st.maxHp;
+  if (hpRatio <= AUTO_HEAL_LINE && skillReady('heal', st)) { RT.acc.player = 0; useSkill('heal'); return; }   // ① HP 45% 이하
+  if (skillReady('flame', st)) { RT.acc.player = 0; useSkill('flame'); return; }                             // ② 화염 베기
+  if (skillReady('strike', st)) { RT.acc.player = 0; useSkill('strike'); return; }                           // ③ 강타
+  basicAttack();   // 셋 다 안 되면 기본 공격(통과하면 basicAttack 이 acc.player 를 0으로)
+}
+```
+
+| 순서 | 조건 | 스킬 | 4장-B 검증 장면(Lv.5 · 무기 녹슨 장검 · 머드 골렘 145 HP) |
+|---|---|---|---|
+| ① | 기사 HP **≤ 45%** 그리고 MP ≥ 12 · 쿨타임 0 | **치유의 숨결** | HP 80/188(42.6%) → 1.3초에 **`치유의 숨결 — HP +66`** (HP 146/188 · MP 46→34 · 셰이크 없음) |
+| ② | MP ≥ 15 · 쿨타임 0 | **화염 베기** | 2.6초, HP 72%로 회복된 뒤 **`화염 베기! 머드 골렘에게 66 데미지!`** (MP 35→20 · 셰이크 · `.fx-flame`) |
+| ③ | MP ≥ 8 · 쿨타임 0 | **강타** | 3.9초 **`강타! 머드 골렘에게 45 데미지!`** (MP 21→13 · 셰이크 · `.fx-strike`) |
+| — | 셋 다 쿨타임/MP 부족 | 기본 공격 | 5.2초 **`머드 골렘에게 20 데미지!`** (스킬 쿨타임이 모두 돌고 있을 때) |
+
+> **치명타 연동 확인** — 자동 화염 베기에도 치명타(15% · 1.6배)가 그대로 붙습니다. 난수 0.05로 고정한 검증에서 **`[CRIT] 화염 베기! 머드 골렘에게 98 데미지!`**(금색 `li.crit`) · 26px `98!` 팝업(`critPop`) · 셰이크 · 화염 쿨타임 `8.0s` 표시가 확인됐습니다.
+
+### (4) 운디네 해안 - 2층 연결과 대상 동기화
+
+2층으로 옮기는 순간 어긋나기 쉬운 것들을 `clearBattleTransient()` 한 곳에서 모두 비우고, `changeRegion()`이 **새 층 안내 로그 → `spawn()` → `renderAll()` → `save()`** 순서로 다시 채웁니다.
+
+```js
+function clearBattleTransient() {
+  ['fxLayer', 'popupLayer'].forEach(function (id) { var layer = $(id); if (layer) layer.innerHTML = ''; });
+  RT.acc.player = 0; RT.acc.mon = 0; RT.acc.respawn = 0;   // 이전 대상 타이머
+  RT.engaged = false;      // 교전 상태
+  RT.compAcc = {};         // 동료 공격 타이머
+  RT.captureCd = 0;        // 포획 재시도 쿨타임
+  RT.lastTap = 0;
+  $('monSprite').classList.remove('hit', 'attack', 'spawn');
+}
+
+function changeRegion(id) {
+  var r = regionOf(id);
+  if (S.region === r.id) return;
+  S.region = r.id;
+  S.currentFloor = r.floor;            // 지역과 층 정보를 항상 함께 갱신
+  clearBattleTransient();              // 이전 대상의 팝업·이펙트·타이머·교전·포획 쿨타임 초기화
+  RT.monster = null;
+  S.log = [];                          // 이전 층 대상 이름이 새 층 로그에 남지 않는다
+  pushLog(r.label + '에 들어섰다.' + (S.level < r.rec ? ' (권장 Lv.' + r.rec + ')' : ''), 'gold');
+  spawn();                             // 새 층 몬스터로 이름·스프라이트·HP 바·타일 배경까지 한 번에 동기화
+  renderAll();
+  save();
+  toast(r.label + '으로 이동' + (S.level < r.rec ? ' · 권장 Lv.' + r.rec : ''));
+}
+```
+
+| 어긋나기 쉬운 것 | 4장-B에서 맞춘 방법 |
+|---|---|
+| 상단 바 지역 이름 | `renderTop()`이 `regionName` · `data-region` 과 함께 **`data-floor`**(`"1"`/`"2"`)도 써 둔다 |
+| 전투 대상 이름·스프라이트·HP 바 | `spawn()`이 새 층 가중치로 뽑고 `renderMonster(true)`가 스프라이트를 갈아 끼우며 `dead`·`attack`을 지운다 |
+| 이전 몬스터의 팝업·이펙트 | `clearBattleTransient()`가 `#popupLayer`·`#fxLayer`를 비운다 |
+| 이전 몬스터의 지연 타이머 | `RT.gen`(대상 세대)을 `spawn()`마다 +1, `renderMonster`·`shake`·`lunge`의 `setTimeout`은 세대가 같을 때만 클래스를 지운다 |
+| 이전 대상 타이머·교전 | `acc.player` · `acc.mon` · `acc.respawn` · `engaged` · `compAcc` · `captureCd` 초기화 → **이동 직후 1.0초 동안 새 몬스터·기사 HP 변화 0**, 첫 피해는 이동 **약 1.3초 뒤**(리셋 전이라면 ~0.3초에 터졌을 타이밍) |
+| 로그 대상 이름 | 이동 시 `S.log = []` 후 새 층 안내 한 줄부터 시작 → `운디네 해안 - 2층에 들어섰다.` → 다음 공격부터 `산호 게에게 20 데미지!` |
+| 포획 상태 | `captureCd = 0` → 이전 3초 쿨타임(`재시도 N.N초`)이 남지 않고, 새 몬스터 가득 찬 HP에 맞춰 비활성 `35% 이하 가능` |
+| 타일 배경 | `renderTop()`이 바꾼 `data-region`으로 `#app[data-region="undine-coast"] #battle` · `.bg-tiles` 규칙이 적용된다(전투 창 `#0b1410` → `#0a1520`) |
+| 권장 Lv.5 경고 | 사냥 탭 카드의 `.tag.danger` `권장 Lv.5` 유지 · Lv.5 미만이면 진입 로그 `(권장 Lv.5)` + 토스트 `운디네 해안 - 2층으로 이동 · 권장 Lv.5` |
+
+### (5) 세이브 정규화 — `currentFloor` 와 `auto` 기본값
+
+`defaultState()`에 **`currentFloor: 1`** 을 넣고, `load()`에서 **지역 ID(`region`)와 층(`currentFloor`)을 항상 짝이 맞게** 맞춥니다. 지역이 유효하면 지역이 우선이고, 지역이 없거나 깨졌으면 `currentFloor`로 지역을 찾고, 그것도 없으면 1층(클레이 숲)입니다. `auto`는 저장에 없거나 깨졌으면 **ON**(`d.auto !== false`)입니다.
+
+```js
+var floorRaw = Math.floor(Number(d.currentFloor));
+var regionValid = REGIONS.some(function (r) { return r.id === d.region; });
+if (!regionValid) {
+  var byFloor = REGIONS.filter(function (r) { return r.floor === floorRaw; })[0];
+  d.region = byFloor ? byFloor.id : REGIONS[0].id;
+}
+d.currentFloor = regionOf(d.region).floor;   // 지역이 우선 — 항상 짝이 맞는다
+d.auto = d.auto !== false;                    // 자동 사냥 기본값 ON
+```
+
+| 들어온 세이브 | 결과 |
+|---|---|
+| Ch.04-A 세이브(`currentFloor` 없음 · `region: 'undine-coast'` · `auto: false`) | `currentFloor: 2` 보정 · 2층 화면 · `auto: false` 유지 |
+| Ch.01 스타일(`region` · `currentFloor` · `auto` · `companions` 모두 없음) | `region: 'clay-forest'` · `currentFloor: 1` · `auto: true`(자동 사냥 ON 기본값) |
+| `region: 'broken-region'` + `currentFloor: 2` | `currentFloor`로 지역 복원 → `region: 'undine-coast'` · 2층 |
+| `region: 'clay-forest'` + `currentFloor: 2`(불일치) | **지역 우선** → 1층 · `currentFloor: 1`로 보정 |
+
+### (6) 사냥 탭 자동 규칙 안내
+
+사냥 탭(`panelHunt()`) 맨 위에 `.hunt-note` 한 칸을 두어 규칙을 짧게 보여 줍니다(가로 넘침 없이 360px에서도 한 줄씩 줄바꿈).
+
+> **자동 사냥 규칙** · HP 45% 이하 **치유의 숨결** → **화염 베기** → **강타** 순서로 발동
+> HP 35% 이하에서 **포획 그물**이 있으면 자동 포획 · 그물이 없으면 골드를 쓰지 않고 수동 클릭 대기
+
+### (7) 이번에 더한 수치 (Ch.04-B)
+
+| 항목 | 수치 | 근거 |
+|---|---|---|
+| 자동 스킬 확인 간격 | **1.3초** (`AUTO_INTERVAL`) | 4장-A까지의 자동 공격 타이밍 그대로 |
+| 치유의 숨결 최우선 조건 | 기사 HP **≤ 45%** (`AUTO_HEAL_LINE`) | HP 절반이 무너지기 전에 챙기되, 스킬 낭비를 줄이는 선 |
+| 자동 포획 HP 문턱 | **≤ 35%** (`CAPTURE_LINE`) | 손으로 누르는 포획과 같은 문턱 — 36%에서는 자동도 안 돈다 |
+| 자동 포획 비용 | **포획 그물 1개만** (골드 0) | 그물이 0개면 아예 건너뛴다 — 골드는 사용자가 누를 때만 |
+| 자동 포획 실패 | 기존 규칙 그대로 `50%` 골드 보전 · **3초** 쿨타임 | 그물로 냈으므로 `floor(비용×0.5)` G 보전(일반 30 G / ★보스 75 G) |
+| 층(지역) 정보 | `currentFloor` = `region.floor` (1 / 2) | `load()`에서 항상 짝이 맞게 보정 · `#app[data-floor]`로 표시 |
+| 2층 권장 레벨 | **Lv.5** (`REGIONS[].rec`) | 기존 경고 배지 `.tag.danger` · 진입 로그·토스트 문구 유지 |
+
+### (8) 자동 검증 결과 (Ch.04-B)
+
+**환경**: 자체 호스팅 `python3 -m http.server` + Chromium(Playwright, headless), 모바일 에뮬레이션(터치)
+**뷰포트**: 390×844 DPR 3 · 360×780 DPR 2 — **165 / 165 통과 · 콘솔/페이지 에러 0건**
+**테스트 스크립트**: `/workspace/tmp/ch04b_test.py` · **캡처 스크립트**: `/workspace/tmp/ch04b_capture.py` (저장소에는 넣지 않음)
+
+- **Ch.01~04-A 회귀 115항목**: 모두 통과. 바뀐 기대값은 두 곳뿐입니다 — ① 타이틀 `Ch.04-A` → **`Ch.04-B`** ② 자동 사냥 회귀 **T5**는 자동 스킬(화염 베기→강타)이 먼저 나가면 2.6초에 머드 골렘이 죽어 숲 늑대(3.3초) 차례가 사라지므로, **MP 0**으로 고정해 기존 ‘기본 공격 자동 사냥’ 경로를 그대로 검증했습니다(게임 코드는 의도한 새 동작 그대로).
+- **Ch.04-B 신규 50항목** 중 핵심 4종:
+
+| 필수 | 검증 항목 | 결과 |
+|---|---|---|
+| **① 그물 0개 가드레일** | 자동 사냥 ON · 슬라임 15/45(33%) · 그물 0개 · 골드 310 → 자동 포획 로그 0 · 골드 **310 G 불변** · 버튼 `.ready.auto-wait` · `35% 이하 가능` · 1.3초 뒤 5/45에서도 그대로 | 통과 |
+| | 그 상태에서 버튼을 **손으로** 누르면 그때만 골드 60 G 차감(310→250 G) · `[포획] 슬라임 영입 → 동료 등록 (Lv.1 · 공격형)` | 통과 |
+| **② 그물 1개 자동 판정** | 자동 사냥 ON · HP≤35% · 그물 1개 → 클릭 없이 **그물 1개 차감 후 자동 판정** → `[포획] 슬라임 중복 → 조각 +2`(shards 0→2 · companions 1마리 유지) · **골드 310 G 변동 0** · 몬스터는 포획되어 `쓰러짐` | 통과 |
+| | 신규 종 자동 포획 → 슬라임 Lv.1 · role atk · baseIntervalMs 2600 · shards 0 등록 · 파티 자동 합류 · captures 3→4 | 통과 |
+| | 자동 포획 실패(0.99) → 그물 소모 · **30 G 보전**(310→340 G) · `포획 실패… 슬라임이 날뛴다! 그물 소모 · 30 G 보전` · `.cooling` `재시도 3.0초` · 실패 팝업 `.popup.miss` · 토스트 `3초 뒤 재시도` | 통과 |
+| | 그물이 없어진 뒤에는 재시도 쿨타임이 지나도 **골드 자동 차감 없음** → 슬라임 처치(+10 G → 350 G) · captures 3 유지 · `[포획]` 로그 없음 | 통과 |
+| **③ 스킬 우선순위** | HP 80/188(42.6% ≤45%) · MP 46 · 자동 ON → 첫 자동 공격 타이밍(로드 후 1.3초)에 첫 행동 **`치유의 숨결 — HP +66`** · `.fx-heal-aura` · `+66` 힐 팝업 · HP 146/188 · MP 34/46 · 셰이크 없음 · 치유 쿨타임 `10.0s` 중앙 표시 | 통과 |
+| | 약 1.3초 간격으로 HP 72%로 회복된 뒤 **`화염 베기! 머드 골렘에게 66 데미지!`** (`.fx-flame` · 셰이크 · 66 팝업 · MP 35→20) → 그다음 **`강타! 머드 골렘에게 45 데미지!`** (`.fx-strike` · 셰이크 · 45 팝업 · MP 21→13) | 통과 |
+| | 셋 다 쿨타임이면 기본 공격(`머드 골렘에게 20 데미지!`)으로 폴백 · HP가 45% 위로 오른 뒤 치유의 숨결 재발동 없음 | 통과 |
+| | 자동 화염 베기 치명타(0.05) → `[CRIT] 화염 베기! 머드 골렘에게 98 데미지!` · 26px `98!` `critPop` · 셰이크 · 쿨타임 `8.0s` · HP 63.8%는 치유 조건 밖(치유 쿨타임 없음) | 통과 |
+| | HP 42.6%라도 치유의 MP 부족(11<12)·화염 베기 MP 부족(11<15)이면 다음 순위 **`강타! 머드 골렘에게 45 데미지!`** 발동 · 치유 쿨타임 없음 | 통과 |
+| **④ 2층 이동 동기화** | 클레이 숲에서 머드 골렘 45/145(31%) 포획 실패(75 G 환급 → 235 G · `재시도 2.8초` · 실패 팝업·`머드 골렘` 로그 남음) 직후 **운디네 해안 - 2층** 이동 | 통과 |
+| | 직후: 상단 바 `운디네 해안 - 2층` · `data-region=undine-coast` · `data-floor=2` · **산호 게 100/100** · HP 바 100% · 산호 게 스프라이트(`DS.spriteSvg('crab')`와 일치) · `dead` 해제 | 통과 |
+| | 팝업·이펙트 레이어 **0개** · 로그는 `운디네 해안 - 2층에 들어섰다.` 한 줄만(머드 골렘 없음) · 저장 `log`도 같은 한 줄 | 통과 |
+| | 포획 상태 초기화: 이전 `.cooling` 해제 · 비활성 `35% 이하 가능` · 골드 235 G 유지 · 토스트 `운디네 해안 - 2층으로 이동` | 통과 |
+| | 저장값 `region: 'undine-coast'` · `currentFloor: 2` · `gold: 235` · `auto: false` 유지 · captures 3 | 통과 |
+| | 배경 타일이 클레이 숲과 다른 이미지로 바뀌고 운디네 해안 규칙 적용 · 전투 창 `rgb(10, 21, 32)`(클레이 숲 `rgb(11, 20, 16)`) | 통과 |
+| | 이동 뒤 공격 로그 대상 일치 `산호 게에게 20 데미지!` → 80/100 · 이전 층 이름 없음 | 통과 |
+| | **새로고침 복원**: `운디네 해안 - 2층` · `data-floor 2` · 2층 몬스터 `심연 해마 175/175`와 스프라이트 일치 · 타일·배경 유지 · 저장 `currentFloor 2` | 통과 |
+| | **타이머 초기화**: 자동 사냥 중(자동 공격 1회 뒤) 이동 → 이동 직후 1.0초 동안 새 몬스터·기사 HP 변화 0 · 첫 피해 **1323ms** 뒤 `운디네 정령에게 22 데미지!` (리셋 전이라면 ~0.3초에 터졌을 타이밍) | 통과 |
+| | Lv.3으로 진입: 사냥 탭 운디네 카드 `.tag.danger` `권장 Lv.5` · 로그 `… (권장 Lv.5)` · 토스트 `… · 권장 Lv.5` · 사냥 탭 자동 규칙 안내 노출 · 가로 넘침 0 | 통과 |
+| **세이브 정규화** | Ch.04-A 세이브(`currentFloor` 없음 · `undine-coast` · `auto:false`) → `currentFloor 2` 보정 · `auto false` 유지 / 옛 세이브(지역·층·auto 없음) → 1층 · `auto true` / 깨진 region + `currentFloor 2` → 2층 복원 / region `clay-forest` + `currentFloor 2` → 지역 우선 1층 · `currentFloor 1` 보정 | 통과 |
+| **360×780** | 사냥 탭 규칙 안내가 패널 안에 들어오고 가로 넘침 0 · 카드 2장 · 문서 스크롤 없음 · 2층 이동 후 `산호 게 100/100` · 자동 사냥으로 약 1.3초 뒤 `산호 게에게 22 데미지!` → 78/100 | 통과 |
+| **에러** | 전 컨텍스트 `pageerror` / `console.error` 수집 | **0건** |
+
+**캡처**: [`assets/ch04b-undine-preview.png`](../assets/ch04b-undine-preview.png) — 390×844, DPR 3 (1170×2532, 814,415 bytes).
+시나리오: `운디네 해안 - 2층` · Lv.5 · 동료 슬라임(Lv.2)·숲 늑대(Lv.2) 편성 · `자동 사냥 ON` · 가방에 그물 없음 → ★심연 해마 175 HP 등장 → 1.3초 자동 `화염 베기! 심연 해마에게 92 데미지!` → 2.6초 `[동료] 슬라임(Lv.2)이 5 데미지!` → `강타! 심연 해마에게 62 데미지!`로 **16/175** → 그물이 없어 자동 포획은 건너뛰고 포획 버튼은 `35% 이하 가능` 수동 대기. 사냥 탭은 `운디네 해안 - 2층` 현재 카드가 보이도록 스크롤해 찍었습니다.
+
+### (9) 직접 해 보기 · 자주 막히는 부분 (Ch.04-B)
+
+1. **그물 자동 포획 꺼 보기** — `autoCaptureReady()`의 `if (captureItemQty() <= 0) return false;` 줄을 지우면 그물이 없어도 자동으로 골드가 나갑니다. 그물이 있을 때와 없을 때의 상단 골드 칩을 비교해 보세요.
+2. **치유 문턱 바꾸기** — `AUTO_HEAL_LINE = 0.45`를 `0.7`로 올리면 HP가 70% 아래일 때마다 치유의 숨결이 먼저 나가 MP가 금방 바닥납니다. `0.3`으로 내리면 위험할 때만 씁니다.
+3. **우선순위 바꾸기** — `autoAttack()` 안에서 `flame` 블록과 `strike` 블록의 순서를 바꾸면 강타가 화염 베기보다 먼저 나갑니다.
+4. **2층 몬스터 바꾸기** — `data.js`의 `undine-coast.spawn` 가중치를 바꾸면 사냥 탭 카드의 `몬스터 3종` 목록과 2층 등장 확률이 함께 바뀝니다.
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 자동 사냥인데 포획을 안 한다 | 그물이 0개이거나 HP가 35% 초과이거나 3초 쿨타임 중 | 자동 사냥은 **그물 전용** — 가방의 `포획 그물` 수량과 버튼 안내(`35% 이하 가능` / `재시도 N초`) 확인 |
+| 그물이 있는데 골드가 줄었다 | 버튼을 직접 눌렀거나 실패 50% 보전이 골드로 들어온 것 | 자동 포획은 그물만 차감. 실패 시 `… 그물 소모 · N G 보전` 로그 확인 |
+| 자동 사냥이 스킬을 안 쓴다 | MP 부족 · 쿨타임 중 · 치유 조건(HP≤45%) 밖 | `skillReady()` — MP·쿨타임·최대 HP를 셋 다 확인 |
+| 2층으로 옮겼는데 옛 몬스터 이름이 로그에 남는다 | 이동 시 로그를 비우지 않음 | `changeRegion()`에서 `S.log = []` 후 새 층 안내 한 줄부터 |
+| 옛 세이브를 불러왔는데 2층 대신 1층이 된다 | `region`이 없거나 깨진데 `currentFloor`만 있음 | `load()`가 지역이 없으면 `currentFloor`로 지역을 찾는다 — 저장에 `currentFloor`가 있는지 확인 |
+

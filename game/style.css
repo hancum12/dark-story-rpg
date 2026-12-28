@@ -662,6 +662,9 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   vertical-align: 1px;
   animation: pulse 1s ease-in-out infinite;
 }
+/* Ch.04-B: 자동 사냥 중 그물 0개 — 버튼은 수동 클릭 대기(골드 자동 차감 없음), 빨간 점 대신 차분한 안내 */
+.btn.capture.ready.auto-wait .capture-hint { font-weight: 600; }
+.btn.capture.ready.auto-wait .capture-hint::before { display: none; }
 .btn:disabled { opacity: .55; cursor: default; }
 .btn.capture:disabled { opacity: .85; }
 .btn.capture:disabled .capture-hint { color: #7d7490; }
@@ -945,6 +948,18 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 
 /* 패널 공통 카드 */
+/* Ch.04-B: 사냥 탭 맨 위 자동 사냥 규칙 안내 */
+.hunt-note {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #b3a9c8;
+  background: #120f1e;
+  border: 1px solid #2b2440;
+  padding: 6px 8px;
+  margin-bottom: 7px;
+  word-break: keep-all;
+}
+.hunt-note b { color: #f0c96b; font-weight: 700; }
 .card {
   background: linear-gradient(180deg, #1a1527, #120f1c);
   border: 1px solid #2e2744;
