@@ -1420,6 +1420,57 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   font-weight: 700;
   box-shadow: 0 0 10px rgba(255, 214, 120, .35), 0 2px 0 #08060d;
 }
+/* ---------------- Ch.07-B: [설정] 효과음(SFX) 토글 한 줄 ---------------- */
+.sfx-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sfx-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: #e8e2d4;
+  letter-spacing: .2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sfx-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 82px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #4a3d6b;
+  background: linear-gradient(180deg, #221c33, #14101f);
+  color: #9a92a8;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #08060d;
+}
+.sfx-toggle.is-on {
+  border-color: #ffe9a8;
+  background: linear-gradient(180deg, #ffe9a8, #d4a84b 60%, #b98a2c);
+  color: #16120b;
+  font-weight: 700;
+  box-shadow: 0 0 10px rgba(255, 214, 120, .35), 0 2px 0 #08060d;
+}
+.sfx-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6d6480;
+  box-shadow: inset 0 0 0 1px #08060d;
+}
+.sfx-toggle.is-on .sfx-dot { background: #3d2a08; box-shadow: 0 0 0 1px #16120b; }
 .save-text {
   display: block;
   width: 100%;

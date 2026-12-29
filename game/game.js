@@ -16,6 +16,16 @@
   var SAVE_KEY = DS.SAVE_KEY;
   var MAX_WEIGHT = DS.MAX_WEIGHT;
 
+  /* Ch.07-B: 효과음 엔진(game/sound.js · Web Audio 순수 합성) — 로드되지 않았으면 no-op 으로 조용히 지나간다.
+     sfx() 는 어떤 상황에서도 throw 하지 않아 전투 틱·자동 사냥을 절대 막지 않는다. */
+  var sound = (window.DSSound && typeof window.DSSound.create === 'function')
+    ? window.DSSound.create({ muted: false })
+    : null;
+  function sfx(name, opts) {
+    if (!sound) return false;
+    try { return sound.play(name, opts); } catch (e) { return false; }
+  }
+
   var TICK = 100;                 // 게임 루프 간격(ms)
   var AUTO_INTERVAL = 1300;       // 자동 사냥 공격 간격
   var MP_REGEN = 1200;            // MP 1 회복 간격
@@ -86,6 +96,7 @@
       currentFloor: 1,       // Ch.04-B: 현재 층 — 지역(region)의 floor 와 항상 짝이 맞게 정규화
       auto: true,
       fxDensity: 'full',     // Ch.05-B: 이펙트 밀도 — 'full'(기본) | 'lite'(간소화)
+      soundMuted: false,     // Ch.07-B: 효과음(SFX) 음소거 — 기본값 false(켜짐)
       bag: [],
       equipped: { weapon: 'rusty_sword', armor: 'leather_vest' },
       companions: [],
@@ -326,7 +337,7 @@
   var SAVE_NUM_KEYS = ['v', 'level', 'exp', 'hp', 'mp', 'gold', 'currentFloor', 'savedAt'];
   var SAVE_ARR_KEYS = ['bag', 'companions', 'party', 'log'];
   var SAVE_OBJ_KEYS = ['equipped', 'stats'];
-  var SAVE_KNOWN_KEYS = SAVE_NUM_KEYS.concat(SAVE_ARR_KEYS, SAVE_OBJ_KEYS, ['region', 'auto', 'fxDensity']);
+  var SAVE_KNOWN_KEYS = SAVE_NUM_KEYS.concat(SAVE_ARR_KEYS, SAVE_OBJ_KEYS, ['region', 'auto', 'fxDensity', 'soundMuted']);
 
   /* 들어온 JSON 이 세이브 모양인지 검증한다. 잘못된 타입이면 이유 문자열을, 괜잖으면 '' 를 돌려준다. */
   function validateSaveData(data) {
@@ -349,6 +360,7 @@
     if (data.region !== undefined && typeof data.region !== 'string') return '지역(region) 항목의 타입이 올바르지 않습니다';
     if (data.auto !== undefined && typeof data.auto !== 'boolean') return '자동 사냥(auto) 항목의 타입이 올바르지 않습니다';
     if (data.fxDensity !== undefined && typeof data.fxDensity !== 'string') return '이펙트 밀도(fxDensity) 항목의 타입이 올바르지 않습니다';
+    if (data.soundMuted !== undefined && typeof data.soundMuted !== 'boolean') return '효과음 설정(soundMuted) 항목의 타입이 올바르지 않습니다';
     return '';
   }
 
@@ -397,6 +409,8 @@
     d.auto = d.auto !== false;
     /* Ch.05-B: 이펙트 밀도 정규화 — 'lite' 만 간소화, 나머지(없음·오타·구버전)는 기본 'full' */
     d.fxDensity = FX_DENSITY_MODES.indexOf(d.fxDensity) >= 0 ? d.fxDensity : 'full';
+    /* Ch.07-B: 효과음 음소거 정규화 — true 만 음소거, 없음·구버전(Ch.01~07A)·null 은 기본값 false(켜짐) */
+    d.soundMuted = d.soundMuted === true;
     return { ok: true, state: d };
   }
 
@@ -407,6 +421,7 @@
     S.hp = clamp(Math.round(S.hp) || st.maxHp, 0, st.maxHp);
     S.mp = clamp(Math.round(S.mp) || 0, 0, st.maxMp);
     if (S.hp <= 0) S.hp = Math.round(st.maxHp * 0.6);
+    applySoundState();   /* Ch.07-B: 불러온 세이브의 soundMuted 를 마스터 Gain 에 즉시 반영 */
   }
 
   /* 상태를 통째로 갈아 끼운 뒤(불러오기 · 초기화) 전투 진행 중 임시값을 모두 비운다 */
@@ -468,6 +483,7 @@
     var crit = Math.random() < (CRIT_CHANCE + st.fx.crit);
     var raw = st.atk * (0.9 + Math.random() * 0.22) * (crit ? CRIT_MULT : 1);
     var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
+    sfx(crit ? 'crit' : 'hit');   /* Ch.07-B: 일반 타격 hit · 치명타는 crit(상승 피치) */
     if (crit) {
       pushLog('[CRIT] ' + m.def.name + '에게 ' + dmg + ' 데미지!', 'crit');
       battleShake();
@@ -567,10 +583,12 @@
     var dmg = Math.max(1, Math.round(eff.atk * (0.85 + Math.random() * 0.3) * (crit ? CRIT_MULT : 1) - m.def.def * 0.5));
     var tag = c.name + '(Lv.' + c.level + ')' + subjectParticle(c.name);
     if (crit) {
+      sfx('crit');   /* Ch.07-B: 동료 치명타도 crit 소리(쿨다운 120ms 가 연속 타격을 묶는다) */
       allyCritFlash(c.uid);
       pushLog('[동료⚡] ' + tag + ' ' + dmg + ' 데미지! [치명타]', 'crit', 'compcrit');
       damageMonster(dmg, 'comp crit', '⚡' + dmg + '!', true);
     } else {
+      sfx('hit');
       pushLog('[동료] ' + tag + ' ' + dmg + ' 데미지!', 'comp');
       damageMonster(dmg, 'comp', String(dmg), true);
     }
@@ -620,6 +638,7 @@
       popup('hero', 'LEVEL UP', 'level');
       toast('레벨 업! Lv.' + S.level);
     }
+    if (levels > 0) sfx('level_up');   /* Ch.07-B: 레벨업 — 짧은 상승 아르페지오(쿨다운 200ms) */
     if (levels > 0) renderAll();
     else { renderTop(); renderVitals(); }   /* Ch.03: 동료 막타로 처치해도 골드 칩이 바로 반영된다 */
   }
@@ -724,6 +743,7 @@
     var chance = clamp(def.capture + (CAPTURE_LINE - ratio) * 0.9, 0.1, 0.95);
 
     if (Math.random() < chance) {
+      sfx('capture_ok');   /* Ch.07-B: 포획 성공·중복 조각 변환 — 상승 아르페지오 */
       var name = def.name;
       var existing = S.companions.filter(function (c) { return c.monsterId === def.id; })[0];
       if (existing) {
@@ -756,6 +776,7 @@
       renderAll();
       save();
     } else {
+      sfx('capture_fail');   /* Ch.07-B: 포획 실패·환급 — 내려가는 두 음 */
       /* 실패: 비용 50% 환급 — 골드로 냈으면 골드 절반, 아이템으로 냈으면 같은 금액을 골드로 보전 */
       var refund = Math.floor(costG * CAPTURE_REFUND_RATE);
       S.gold += refund;
@@ -803,6 +824,7 @@
       var amount = Math.round(st.maxHp * sk.heal * (1 + st.fx.heal));
       S.hp = Math.min(st.maxHp, S.hp + amount);
       skillFx('heal', 'hero');
+      sfx('heal');   /* Ch.07-B: 치유의 숨결 — 부드러운 장3화음 */
       popup('hero', '+' + amount, 'heal');
       pushLog('치유의 숨결 — HP +' + amount, 'heal');
     } else {
@@ -814,8 +836,10 @@
       var raw = st.atk * mult * (0.92 + Math.random() * 0.18) * (crit ? CRIT_MULT : 1);
       var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
       skillFx(sk.id, 'mon');
+      sfx('skill', { variant: sk.id === 'flame' ? 'flame' : 'strike' });   /* Ch.07-B: 화염 베기·강타 차별화된 스킬 타격음 */
       battleShake();
       if (crit) {
+        sfx('crit');   /* 치명타 강조 — skill(100ms)과 별도 쿨다운이라 겹쳐도 서로 막지 않는다 */
         pushLog('[CRIT] ' + sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!', 'crit');
         damageMonster(dmg, 'crit', dmg + '!');
       } else {
@@ -1502,6 +1526,13 @@
       '<button class="mini gold" type="button" data-act="save" style="flex:1">수동 저장</button>' +
       '<button class="mini danger" type="button" data-act="reset" style="flex:1">초기화</button>' +
       '</div>' +
+      /* Ch.07-B: 효과음(SFX) 토글 한 줄 — 기본 켜짐(false) · role=switch 의 aria-checked 는 '켜짐' 이 true */
+      '<div class="setrow sfx-row" id="sfxRow">' +
+      '<span class="sfx-label" id="sfxLabel">효과음(SFX)</span>' +
+      '<button type="button" class="sfx-toggle' + (S.soundMuted ? '' : ' is-on') + '" id="sfxToggle" data-act="sfx-toggle" role="switch" aria-checked="' + (S.soundMuted ? 'false' : 'true') + '" aria-label="효과음(SFX) 토글">' +
+      '<span class="sfx-dot" aria-hidden="true"></span><span class="sfx-state">' + (S.soundMuted ? '꺼짐' : '켜짐') + '</span>' +
+      '</button>' +
+      '</div>' +
       '<div class="stat-grid">' +
       '<div class="cell">처치한 몬스터<b>' + (S.stats.kills || 0) + '</b></div>' +
       '<div class="cell">포획 성공<b>' + (S.stats.captures || 0) + '</b></div>' +
@@ -1550,6 +1581,22 @@
     save();
     renderPanel(true);
     toast(next === 'lite' ? '이펙트 밀도: 간소화' : '이펙트 밀도: 기본');
+  }
+
+  /* ---------------- Ch.07-B: 효과음(SFX) — 음소거 토글 & 상태 동기화 ---------------- */
+  /* 세이브의 soundMuted 를 엔진에 즉시 반영한다(마스터 GainNode.gain = 0 또는 기본 볼륨 · 재생 중 꼬리음도 차단) */
+  function applySoundState() {
+    if (!sound) return;
+    try { sound.setMuted(S.soundMuted === true); } catch (e) {}
+  }
+
+  /* [설정] 탭 효과음 토글 — 상태 저장(localStorage) · 마스터 Gain 즉시 반영 · 패널 갱신 · 토스트 */
+  function toggleSoundMute() {
+    S.soundMuted = !S.soundMuted;
+    applySoundState();
+    save();
+    if (UI.tab === 'settings') renderPanel(true);
+    toast(S.soundMuted ? '효과음: 꺼짐' : '효과음: 켜짐');
   }
 
   /* 현재 세이브를 JSON 문자열로 (2칸 들여쓰기로 읽기 쉽게) */
@@ -1605,7 +1652,8 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     var defaults = defaultState();
     var missing = Object.keys(defaults).filter(function (k) {
-      return k !== 'v' && k !== 'savedAt' && (raw[k] === undefined || raw[k] === null);
+      /* Ch.07-B: soundMuted 는 설정 기본값(켜짐)이라 구버전 세이브 보정 목록에 넣지 않는다(미리보기 노이즈 방지) */
+      return k !== 'v' && k !== 'savedAt' && k !== 'soundMuted' && (raw[k] === undefined || raw[k] === null);
     });
     if (missing.length) out.push('누락 항목 ' + missing.length + '개를 기본값으로 채움 (' + missing.join(', ') + ')');
 
@@ -1976,6 +2024,7 @@
   function performReset() {
     try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
     S = defaultState();
+    applySoundState();   /* Ch.07-B: 초기화 뒤 효과음은 기본값(켜짐) */
     resetRuntimeForNewState();
     UI.exportText = ''; UI.exportMsg = ''; UI.exportErr = false;
     UI.importText = ''; UI.importMsg = ''; UI.importErr = false; UI.importValid = false; UI.importInfo = null;
@@ -2003,6 +2052,7 @@
     if (act === 'save') { save(true); return; }
     if (act === 'reset') { openResetModal(); return; }   /* Ch.05-B: 2단계 확인 모달 */
     if (act === 'fx-density') { setFxDensity(btn.getAttribute('data-density')); return; }
+    if (act === 'sfx-toggle') { toggleSoundMute(); return; }   /* Ch.07-B: 효과음(SFX) 음소거 토글 */
     if (act === 'open-save-sheet') { openSaveSheet('export'); return; }   /* Ch.06: 백업·복원 바텀시트 */
   }
 
@@ -2222,6 +2272,10 @@
       save();
     });
     $('captureBtn').addEventListener('click', tryCapture);
+    /* Ch.07-B: 첫 사용자 제스처(탭·클릭·키)에서 효과음 AudioContext 잠금 해제 — capture 단계라 모든 버튼 처리보다 먼저 돈다 */
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function (evt) {
+      document.addEventListener(evt, function () { if (sound) { try { sound.unlock(); } catch (e) {} } }, { capture: true, passive: true });
+    });
     $('panelBody').addEventListener('click', onPanelClick);
     /* Ch.06: 세이브 백업·복원 바텀시트 — 클릭 · 입력(실시간 검증) · 파일 선택 */
     var saveSheet = $('saveSheet');
@@ -2294,6 +2348,7 @@
 
   function init() {
     var restored = load();
+    applySoundState();   /* Ch.07-B: 세이브의 soundMuted 를 엔진에 반영(복원 없음 → 기본 켜짐) */
     UI.backupAt = readBackupAt();   /* Ch.06: 마지막 백업 시각 불러오기 */
     document.querySelectorAll('[data-icon]').forEach(function (el) {
       el.innerHTML = DS.spriteSvg(el.getAttribute('data-icon'));
@@ -2317,6 +2372,12 @@
   DS.SYNERGY_RULES = SYNERGY_RULES;
   DS.COMP_INTERVAL_FLOOR = COMP_INTERVAL_FLOOR;
   DS.COMP_CRIT_CAP = COMP_CRIT_CAP;
+
+  /* Ch.07-B: 효과음 엔진 인스턴스와 규칙 표 공개(테스트·문서 검증용 — DS.sound.stats() · DS.sound.play() 등) */
+  DS.sound = sound;
+  DS.SOUND_EVENTS = (window.DSSound && window.DSSound.EVENTS) ? window.DSSound.EVENTS : [];
+  DS.SOUND_COOLDOWNS = (window.DSSound && window.DSSound.COOLDOWNS) ? window.DSSound.COOLDOWNS : {};
+  DS.SOUND_MASTER_VOLUME = (window.DSSound && window.DSSound.MASTER_VOLUME) || 0;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
