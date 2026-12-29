@@ -558,6 +558,23 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   60% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -18px) scale(.92); }
 }
+/* Ch.07-A: 동료 치명타 — 일반 동료(민트 12px)와 기사 치명타(금색 26px) 사이, 시안~금색으로 번쩍이는 전용 톤 + ⚡ 표시 */
+.popup.comp.crit {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  color: #aef8ff;
+  -webkit-text-stroke: .5px #ffcf5a;
+  text-shadow: 0 2px 0 #062a33, 0 0 10px rgba(120, 240, 255, .95), 0 0 20px rgba(255, 200, 70, .8);
+  animation: compCritPop .98s cubic-bezier(.2, .8, .3, 1) forwards;
+}
+@keyframes compCritPop {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(.5) rotate(5deg); }
+  16% { opacity: 1; transform: translate(-50%, -5px) scale(1.32) rotate(-3deg); }
+  36% { transform: translate(-50%, -7px) scale(1) rotate(0deg); }
+  66% { opacity: 1; transform: translate(-50%, -12px) scale(1.04); }
+  100% { opacity: 0; transform: translate(-50%, -32px) scale(.96); }
+}
 /* Ch.02: 치유 숫자 — 초록빛 큰 글씨 + ' HP' 꼬리표로 회복임을 명확히 */
 .popup.heal {
   color: #86ffb8;
@@ -786,6 +803,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 #battleLog li.heal, #logSheetList li.heal { color: #8dffbe; }
 #battleLog li.comp, #logSheetList li.comp { color: #7fe3e0; }
+/* Ch.07-A: 동료 치명타 전용 로그 톤 — 기사 치명타(금색)와 구분되는 시안~금색 발광(같은 class="crit" 안에서 data-k 로 구분) */
+#battleLog li.crit[data-k="compcrit"], #logSheetList li.crit[data-k="compcrit"] {
+  color: #9bf7ff;
+  text-shadow: 0 0 6px rgba(120, 240, 255, .65), 0 0 12px rgba(255, 200, 70, .4);
+}
 
 /* ---------------- Ch.05-B: 전체 전투 기록 시트 ----------------
    전투 창(#battle) 안에만 뜨므로 상단 바·상태 바(HP/MP 게이지)를 절대 가리지 않는다.
@@ -904,6 +926,13 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .ally-unit.slot-1 .shadow { animation-delay: -1.3s; }
 /* 동료 공격 — 제자리에서 몬스터 쪽(오른쪽)으로 짧게 튀어나갔다 돌아온다 */
 .ally-unit.attack .ally-sprite svg { animation: allyLunge .36s ease-out 1; }
+/* Ch.07-A: 동료 치명타 순간의 짧은 번쩍(시안~금색 글로우 + 살짝 커졌다 돌아옴) */
+.ally-unit.critflash .ally-sprite svg { animation: allyCritFlash .38s ease-out 1; }
+@keyframes allyCritFlash {
+  0% { transform: scale(1); filter: none; }
+  30% { transform: scale(1.2); filter: drop-shadow(0 0 5px #9bf7ff) drop-shadow(0 0 12px #ffd25e); }
+  100% { transform: scale(1); filter: none; }
+}
 @keyframes allyLunge {
   0% { transform: translate(0, 0) scale(1); }
   35% { transform: translate(42%, -20%) scale(1.08); }
@@ -1067,12 +1096,37 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .panel-head {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;          /* Ch.07-A: [동료] 탭 시너지 배지 한 줄을 헤더 아래에 붙인다 */
   align-items: baseline;
   gap: 8px;
+  row-gap: 3px;
   padding: 6px 10px 5px;
   border-bottom: 1px solid #221c34;
   background: linear-gradient(180deg, #16111f, #100d1a);
 }
+/* Ch.07-A: [동료] 탭 헤더 — 현재 활성 시너지 배지 한 줄(360px에서 줄바꿈·넘침 없이 유지) */
+.synergy-badge {
+  flex: 0 0 100%;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 14px;
+  padding: 1px 6px;
+  border: 1px solid #2e2744;
+  background: #120f1e;
+  color: #8a82a0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: .1px;
+}
+.synergy-badge.is-on {
+  border-color: #5c4a1c;
+  background: linear-gradient(90deg, #1d1731, #1a1524);
+  color: #ffd98a;
+  box-shadow: inset 2px 0 0 #ffd98a;
+}
+.synergy-badge.is-on[data-synergy="twin_atk"] { box-shadow: inset 2px 0 0 #ffb45c; }
+.synergy-badge.is-on[data-synergy="twin_spd"] { box-shadow: inset 2px 0 0 #7fe3e0; }
 #panelTitle { font-size: 12px; color: var(--gold-soft); letter-spacing: 1px; }
 #panelSub {
   font-size: 10px;
@@ -1080,6 +1134,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 .panel-body {
   flex: 1 1 auto;

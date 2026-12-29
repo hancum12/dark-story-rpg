@@ -57,6 +57,19 @@
   var GROWTH_SHARDS_PER_LV = 3;   // needShards = level * 3
   var GROWTH_GOLD_PER_LV = 80;    // needGold = level * 80
 
+  /* Ch.07-A: 2인 조합 시너지 — 파티 2마리의 역할 조합(atk/spd)으로 정해지는 순수 규칙 표
+     · 공쌍(atk+atk) : 동료 공격력 +15%
+     · 속쌍(spd+spd) : 타격 주기 -0.3초 · 치명 확률 +10%
+     · 균형(atk+spd) : 동료 공격력 +8% · 타격 주기 -0.2초 · 치명 확률 +6%
+     ※ 주기 하한 1.8초(COMP_INTERVAL_FLOOR) · 치명 상한 40%(COMP_CRIT_CAP)는 시너지 계산 뒤에도 항상 강제한다 */
+  var SYNERGY_RULES = {
+    none:     { id: 'none',     kind: 'none',    label: '시너지 없음',          atkPct: 0,    intervalCutMs: 0,   critAdd: 0 },
+    twin_atk: { id: 'twin_atk', kind: 'twin',    label: '쌍둥이 시너지 · 공쌍',  atkPct: 0.15, intervalCutMs: 0,   critAdd: 0 },
+    twin_spd: { id: 'twin_spd', kind: 'twin',    label: '쌍둥이 시너지 · 속쌍',  atkPct: 0,    intervalCutMs: 300, critAdd: 0.10 },
+    balance:  { id: 'balance',  kind: 'balance', label: '균형 시너지',          atkPct: 0.08, intervalCutMs: 200, critAdd: 0.06 }
+  };
+  var SYNERGY_NONE_BADGE = '시너지 없음 · 2마리 편성 시 활성';   // 0~1마리일 때 헤더 배지 문구
+
   var $ = function (id) { return document.getElementById(id); };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
 
@@ -157,16 +170,83 @@
 
   function companionRole(c) { return COMP_ROLES[c.role] || COMP_ROLES[defaultRoleOf(c.monsterId)]; }
 
-  /* 공격 주기(ms) — 역할 기본값에서 레벨만큼 미세 단축, 안전 하한선 유지 */
-  function companionIntervalMs(c) {
-    var role = companionRole(c);
-    return Math.max(COMP_INTERVAL_FLOOR, c.baseIntervalMs - (c.level - 1) * role.intervalStep);
+  /* ---------------- Ch.07-A: 2인 조합 시너지 (순수 함수) ---------------- */
+  /* 시너지 배지 한 줄 문구 — active: '균형 시너지 · ATK +8% · 주기 -0.2s · 치명 +6%', none: '시너지 없음 · 2마리 편성 시 활성' */
+  function synergyBadgeText(id) {
+    var r = SYNERGY_RULES[id] || SYNERGY_RULES.none;
+    if (r.id === 'none') return SYNERGY_NONE_BADGE;
+    var parts = [r.label];
+    if (r.atkPct) parts.push('ATK +' + Math.round(r.atkPct * 100) + '%');
+    if (r.intervalCutMs) parts.push('주기 -' + (r.intervalCutMs / 1000).toFixed(1) + 's');
+    if (r.critAdd) parts.push('치명 +' + Math.round(r.critAdd * 100) + '%');
+    return parts.join(' · ');
   }
 
-  /* 속도형 치명 확률 보정 — 레벨당 +5%, 상한 40% (공격형은 0) */
-  function companionCritChance(c) {
+  /* 편성 파티(party: uid 배열, 최대 2마리)와 보유 동료 목록(companions)을 받아 현재 시너지 상태를 돌려주는 순수 함수.
+     · 0~1마리               → none (기존 단일 보너스/스탯 그대로)
+     · atk+atk               → twin_atk (공쌍)
+     · spd+spd               → twin_spd (속쌍)
+     · atk+spd (순서 무관)    → balance (균형)
+     게임 상태(S) · DOM · 난수를 전혀 건드리지 않는다. 전투·타이머·미리보기·배지가 모두 이 결과 하나를 재사용한다. */
+  function getPartySynergy(party, companions) {
+    var list = Array.isArray(companions) ? companions : [];
+    var uids = Array.isArray(party) ? party : [];
+    var picked = [];
+    for (var i = 0; i < uids.length && picked.length < 2; i++) {
+      var u = uids[i];
+      var c = null;
+      for (var j = 0; j < list.length; j++) {
+        var x = list[j];
+        if (!x) continue;
+        if (x === u || x.uid === u) { c = x; break; }
+      }
+      if (c && picked.indexOf(c) < 0) picked.push(c);
+    }
+    var roles = picked.map(function (c) {
+      return COMP_ROLES[c.role] ? c.role : defaultRoleOf(c.monsterId);
+    });
+    var id = 'none';
+    if (roles.length === 2) {
+      if (roles[0] === 'atk' && roles[1] === 'atk') id = 'twin_atk';
+      else if (roles[0] === 'spd' && roles[1] === 'spd') id = 'twin_spd';
+      else id = 'balance';
+    }
+    var r = SYNERGY_RULES[id];
+    return {
+      id: r.id, kind: r.kind, label: r.label, active: r.id !== 'none',
+      count: picked.length, roles: roles,
+      atkPct: r.atkPct, intervalCutMs: r.intervalCutMs, critAdd: r.critAdd,
+      badge: synergyBadgeText(r.id)
+    };
+  }
+
+  /* 동료 1마리의 실제 전투 수치(공격력 · 주기 · 치명 확률)를 시너지까지 반영해 돌려주는 순수 함수.
+     syn 을 주지 않으면 효과 없음(none) 기준 — 순수성을 지키기 위해 S 를 읽지 않는다.
+     가드레일: 주기 >= 1.8초, 치명 <= 40% (시너지를 더한 뒤에도 항상 다시 조인다) */
+  function effectiveCompanionStats(c, syn) {
+    var s = (syn && SYNERGY_RULES[syn.id]) ? SYNERGY_RULES[syn.id] : SYNERGY_RULES.none;
     var role = companionRole(c);
-    return role.critGain ? Math.min(COMP_CRIT_CAP, (c.level - 1) * role.critGain) : 0;
+    var atk = Math.max(1, Math.round(c.atk * (100 + s.atkPct * 100) / 100));
+    var intervalMs = c.baseIntervalMs - (c.level - 1) * role.intervalStep - s.intervalCutMs;
+    intervalMs = Math.max(COMP_INTERVAL_FLOOR, intervalMs);
+    var crit = role.critGain ? Math.min(COMP_CRIT_CAP, (c.level - 1) * role.critGain) : 0;
+    crit = Math.min(COMP_CRIT_CAP, crit + s.critAdd);
+    return { atk: atk, intervalMs: intervalMs, critChance: crit, role: role.id, synergy: s.id };
+  }
+
+  /* 현재 세이브의 편성(S.party)으로 시너지 상태를 계산한다 */
+  function synergyForState() {
+    return getPartySynergy(S.party, S.companions);
+  }
+
+  /* 공격 주기(ms) — 역할 기본값에서 레벨만큼 미세 단축 + 시너지 단축, 안전 하한선 유지 */
+  function companionIntervalMs(c, syn) {
+    return effectiveCompanionStats(c, syn || synergyForState()).intervalMs;
+  }
+
+  /* 치명 확률 — 속도형 레벨 보정(+5%/Lv) + 시너지 보정, 상한 40% (공격형도 시너지 보정만 받는다) */
+  function companionCritChance(c, syn) {
+    return effectiveCompanionStats(c, syn || synergyForState()).critChance;
   }
 
   /* 성장 비용 — needShards = level * 3, needGold = level * 80 (둘 다 충족 시 승급) */
@@ -476,16 +556,24 @@
   }
 
   /* Ch.03: 동료 공격 — 런지 모션 + [동료] 로그 + 민트색 미니 데미지 팝업
-     Ch.04-A: 레벨 표기 로그([동료] 슬라임(Lv.2)이 5 데미지!) · 속도형은 치명 확률 보정 */
-  function companionAttack(c) {
+     Ch.04-A: 레벨 표기 로그([동료] 슬라임(Lv.2)이 5 데미지!) · 속도형은 치명 확률 보정
+     Ch.07-A: 시너지 반영 공격력(effectiveCompanionStats) · 치명타는 전용 톤([동료⚡] 로그 · 시안~금색 ⚡N! 팝업 · 짧은 번쩍) */
+  function companionAttack(c, syn) {
     var m = RT.monster;
     if (!m || RT.dead) return;
+    var eff = effectiveCompanionStats(c, syn || synergyForState());
     allyLunge(c.uid);
-    var crit = Math.random() < companionCritChance(c);
-    var dmg = Math.max(1, Math.round(c.atk * (0.85 + Math.random() * 0.3) * (crit ? CRIT_MULT : 1) - m.def.def * 0.5));
+    var crit = Math.random() < eff.critChance;
+    var dmg = Math.max(1, Math.round(eff.atk * (0.85 + Math.random() * 0.3) * (crit ? CRIT_MULT : 1) - m.def.def * 0.5));
     var tag = c.name + '(Lv.' + c.level + ')' + subjectParticle(c.name);
-    pushLog('[동료] ' + tag + ' ' + dmg + ' 데미지!' + (crit ? ' [치명타]' : ''), crit ? 'crit' : 'comp');
-    damageMonster(dmg, crit ? 'crit' : 'comp', crit ? dmg + '!' : String(dmg), true);
+    if (crit) {
+      allyCritFlash(c.uid);
+      pushLog('[동료⚡] ' + tag + ' ' + dmg + ' 데미지! [치명타]', 'crit', 'compcrit');
+      damageMonster(dmg, 'comp crit', '⚡' + dmg + '!', true);
+    } else {
+      pushLog('[동료] ' + tag + ' ' + dmg + ' 데미지!', 'comp');
+      damageMonster(dmg, 'comp', String(dmg), true);
+    }
   }
 
   /* 받침 유무에 따라 '이' 또는 '가'를 돌려준다 — 슬라임이 / 늑대가 */
@@ -506,6 +594,16 @@
     void el.offsetWidth;
     el.classList.add('attack');
     setTimeout(function () { el.classList.remove('attack'); }, 380);
+  }
+
+  /* Ch.07-A: 동료 치명타 순간 짧은 번쩍 — 스프라이트에 시안~금색 글로우가 0.36초 스친다 */
+  function allyCritFlash(uid) {
+    var el = document.querySelector('.ally-unit[data-uid="' + uid + '"]');
+    if (!el) return;
+    el.classList.remove('critflash');
+    void el.offsetWidth;
+    el.classList.add('critflash');
+    setTimeout(function () { el.classList.remove('critflash'); }, 380);
   }
 
   function gainExp(n) {
@@ -933,16 +1031,20 @@
     (entries || []).forEach(function (l) {
       if (!l || typeof l.t !== 'string') return;
       var c = l.c || '';
+      var k = l.k || '';   /* Ch.07-A: 같은 색(crit)이라도 전용 톤(data-k="compcrit")이 다르면 따로 묶는다 */
       var last = groups[groups.length - 1];
-      if (last && last.t === l.t && last.c === c) last.n += 1;
-      else groups.push({ t: l.t, c: c, n: 1 });
+      if (last && last.t === l.t && last.c === c && last.k === k) last.n += 1;
+      else groups.push({ t: l.t, c: c, k: k, n: 1 });
     });
     return groups;
   }
 
   /* 합친 줄은 data-repeat="×N" 으로 횟수 배지를 붙인다(::after 로 그려서 textContent 는 한 줄 그대로) */
   function logItemHtml(g) {
-    return '<li class="' + escapeHtml(g.c) + '"' + (g.n > 1 ? ' data-repeat="×' + g.n + '"' : '') + '>' + escapeHtml(g.t) + '</li>';
+    return '<li class="' + escapeHtml(g.c) + '"' +
+      (g.k ? ' data-k="' + escapeHtml(g.k) + '"' : '') +
+      (g.n > 1 ? ' data-repeat="×' + g.n + '"' : '') +
+      '>' + escapeHtml(g.t) + '</li>';
   }
 
   function isLogPinned(el) {
@@ -1001,8 +1103,10 @@
     if (isLogPinned(list)) hideLogNew();
   }
 
-  function pushLog(text, cls) {
-    S.log.push({ t: text, c: cls || '' });
+  function pushLog(text, cls, k) {
+    var entry = { t: text, c: cls || '' };
+    if (k) entry.k = k;   /* 선택 항목 — 예: 동료 치명타 전용 톤 'compcrit' (기존 로그 항목 모양은 그대로) */
+    S.log.push(entry);
     if (S.log.length > LOG_MAX) S.log = S.log.slice(-LOG_MAX);
     renderLog();
   }
@@ -1185,10 +1289,23 @@
     settings: ['설정', '저장과 초기화']
   };
 
+  /* Ch.07-A: [동료] 탭 헤더 — 현재 활성 시너지 배지 한 줄(다른 탭에서는 숨김). 편성·해제 즉시 renderAll → renderPanel 로 갱신된다 */
+  function updateSynergyBadge() {
+    var badge = $('synergyBadge');
+    if (!badge) return;
+    if (UI.tab !== 'allies') { badge.hidden = true; return; }
+    var syn = synergyForState();
+    badge.hidden = false;
+    badge.className = 'synergy-badge' + (syn.active ? ' is-on' : '');
+    badge.setAttribute('data-synergy', syn.id);
+    badge.textContent = syn.badge;
+  }
+
   function renderPanel(force) {
     var info = TAB_INFO[UI.tab];
     $('panelTitle').textContent = info[0];
     $('panelSub').textContent = info[1];
+    updateSynergyBadge();
     document.querySelectorAll('#tabbar .tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === UI.tab);
     });
@@ -1284,11 +1401,12 @@
 
   function panelAllies() {
     var st = stats();
+    var syn = synergyForState();   /* Ch.07-A: 미리보기 수치도 전투와 같은 순수 함수(effectiveCompanionStats)로 계산 */
     var head =
       '<div class="card" style="margin-bottom:7px">' +
       '<div class="card-title"><span>파티 편성 ' + S.party.length + '/2</span>' +
       '<span class="tag">공격력 보너스 +' + st.partyBonus + '</span></div>' +
-      '<div class="card-desc">편성 동료는 기사 옆에서 스스로 공격한다(공격형 2.6초 · 속도형 3.3초). 강화에는 조각(레벨×3)과 골드(레벨×80)가 든다.</div>' +
+      '<div class="card-desc">편성 동료는 기사 옆에서 스스로 공격한다(공격형 2.6초 · 속도형 3.3초). 2마리 조합 시너지가 켜진다. 강화에는 조각(레벨×3)과 골드(레벨×80)가 든다.</div>' +
       '</div>';
 
     if (!S.companions.length) {
@@ -1302,8 +1420,9 @@
       var ns = needShards(c.level);
       var ng = needGold(c.level);
       var canUp = c.shards >= ns && S.gold >= ng;
-      var ivSec = (companionIntervalMs(c) / 1000).toFixed(1);
-      var crit = companionCritChance(c);
+      var eff = effectiveCompanionStats(c, syn);
+      var ivSec = (eff.intervalMs / 1000).toFixed(1);
+      var crit = eff.critChance;
       var critTxt = crit > 0 ? ' · 치명 ' + Math.round(crit * 100) + '%' : '';
       return (
         '<div class="ally' + (inParty ? ' inparty' : '') + '" data-uid="' + escapeHtml(c.uid) + '">' +
@@ -1312,7 +1431,7 @@
         '<span class="nm">' + c.name +
         ' <span class="lvtag">Lv.' + c.level + '</span>' +
         ' <span class="roletag ' + role.id + '">' + role.label + '</span></span>' +
-        '<span class="sub" style="display:block">공격력 <span class="atk">' + c.atk + '</span> · 보너스 +' + Math.floor(c.atk / 2) + ' · ' + ivSec + '초' + critTxt + '</span>' +
+        '<span class="sub" style="display:block">공격력 <span class="atk">' + eff.atk + '</span> · 보너스 +' + Math.floor(c.atk / 2) + ' · ' + ivSec + '초' + critTxt + '</span>' +
         '<span class="growth">' +
         '<span class="gcell shardc' + (c.shards >= ns ? ' ok' : '') + '">조각 <b>' + c.shards + '/' + ns + '</b></span>' +
         '<span class="gcell goldc' + (S.gold >= ng ? ' ok' : '') + '">골드 <b>' + ng + '</b></span>' +
@@ -1974,6 +2093,7 @@
     var idx = S.party.indexOf(uid);
     var c = S.companions.filter(function (x) { return x.uid === uid; })[0];
     if (!c) return;
+    var beforeSyn = synergyForState();   /* Ch.07-A: 편성 전후 시너지 변화를 로그로 알린다 */
     if (idx >= 0) {
       S.party.splice(idx, 1);
       pushLog(c.name + '을(를) 파티에서 뺐다');
@@ -1984,6 +2104,11 @@
       }
       S.party.push(uid);
       pushLog(c.name + '이(가) 파티에 합류했다 (공격력 보너스 +' + Math.floor(c.atk / 2) + ')', 'cap');
+    }
+    var afterSyn = synergyForState();
+    if (afterSyn.id !== beforeSyn.id) {
+      if (afterSyn.active) pushLog('파티 시너지 활성 — ' + afterSyn.badge, 'gold');
+      else if (beforeSyn.active) pushLog('파티 시너지 해제', 'warn');
     }
     renderAll();
     save();
@@ -2039,10 +2164,11 @@
       if (RT.monster) {
         /* Ch.03: 자동 사냥 중이거나 플레이어가 수동 공격한 교전에서만 동료가 공격한다 */
         if (S.auto || RT.engaged) {
+          var syn = synergyForState();   /* Ch.07-A: 이번 틱의 시너지 — 주기·공격력·치명 확률을 한 번에 계산 */
           st.party.forEach(function (c) {
-            var iv = companionIntervalMs(c);   /* Ch.04-A: 역할 기본 주기(2.6초·3.3초)에서 속도형은 레벨만큼 단축 */
+            var iv = effectiveCompanionStats(c, syn).intervalMs;   /* Ch.04-A + Ch.07-A: 역할 주기 · 레벨 단축 · 시너지 단축 · 하한 1.8초 */
             var t = (RT.compAcc[c.uid] || 0) + dt;
-            if (t >= iv) { t = 0; companionAttack(c); }
+            if (t >= iv) { t = 0; companionAttack(c, syn); }
             RT.compAcc[c.uid] = t;
           });
         }
@@ -2184,6 +2310,13 @@
     renderAll();
     setInterval(tick, TICK);
   }
+
+  /* Ch.07-A: 순수 시너지 함수를 DS 에 공개한다 — 게임 규칙의 단일 출처를 단위 테스트·문서 검증에서 그대로 쓴다 */
+  DS.getPartySynergy = getPartySynergy;
+  DS.effectiveCompanionStats = effectiveCompanionStats;
+  DS.SYNERGY_RULES = SYNERGY_RULES;
+  DS.COMP_INTERVAL_FLOOR = COMP_INTERVAL_FLOOR;
+  DS.COMP_CRIT_CAP = COMP_CRIT_CAP;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
