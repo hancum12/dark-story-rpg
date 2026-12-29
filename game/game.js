@@ -32,6 +32,15 @@
   var CRIT_MULT = 1.6;            // Ch.02: 치명타 배율 1.6배 (기본 공격·스킬 공통)
   var BATTLE_SHAKE_MS = 120;      // Ch.02: 전투 창 전용 셰이크 지속(80~140ms)
 
+  /* Ch.05-B: 모바일 UX — 전투 로그 · 팝업/이펙트 좌표 클램프 · 이펙트 밀도 */
+  var LOG_MAX = 30;               // 메모리·저장에 남기는 최근 로그 수 (전체 기록 시트에서 스크롤해 본다)
+  var LOG_LINES = 3;              // 전투 창 아래에 늘 보이는 최근 로그 줄 수(고정 높이 유지)
+  var POPUP_EDGE = 6;             // 팝업이 전투 창 가장자리에서 최소한 띄울 여백(px)
+  var POPUP_RISE = 34;            // 팝업이 떠오르며 올라가는 최대 높이 + 여유(상단 바를 넘지 않게)
+  var POPUP_MAX = 14;             // 기본 모드에서 동시에 남기는 최대 팝업 수
+  var POPUP_MAX_LITE = 4;         // 간소화 모드에서 동시에 남기는 최대 팝업 수
+  var FX_DENSITY_MODES = ['full', 'lite'];   // 이펙트 밀도 옵션(기본 · 간소화)
+
   /* Ch.04-A: 동료 역할별 성장 모델
      · atk(공격형 · 슬라임 계열 등) : 기본 2.6초 축, 레벨업 시 공격력이 뚜렷하게 상승
      · spd(속도형 · 늑대 계열 등)   : 기본 3.3초 축, 레벨업 시 공격 주기 미세 단축(하한선 유지) + 치명 확률 보정 */
@@ -59,6 +68,7 @@
       region: 'clay-forest',
       currentFloor: 1,       // Ch.04-B: 현재 층 — 지역(region)의 floor 와 항상 짝이 맞게 정규화
       auto: true,
+      fxDensity: 'full',     // Ch.05-B: 이펙트 밀도 — 'full'(기본) | 'lite'(간소화)
       bag: [],
       equipped: { weapon: 'rusty_sword', armor: 'leather_vest' },
       companions: [],
@@ -70,7 +80,19 @@
   }
 
   var S = defaultState();
-  var UI = { tab: 'hunt', resetArmed: false, resetTimer: 0 };
+  /* Ch.05-B: UI 상태 — 탭 · 기록 시트 · 초기화 모달 · 백업/복원 입력값(패널을 다시 그려도 보존) */
+  var UI = {
+    tab: 'hunt',
+    logOpen: false,
+    logForceBottom: false,
+    resetModal: false,
+    exportText: '',
+    exportMsg: '',
+    exportErr: false,
+    importText: '',
+    importMsg: '',
+    importErr: false
+  };
 
   var RT = {
     monster: null,
@@ -206,13 +228,41 @@
     }
   }
 
-  function load() {
-    var raw = null;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
-    if (!raw) return false;
-    var data = null;
-    try { data = JSON.parse(raw); } catch (e) { return false; }
-    if (!data || typeof data !== 'object') return false;
+  /* ---------------- Ch.05-B: 세이브 검증 · 정규화 (load 와 불러오기 공용) ---------------- */
+  var SAVE_NUM_KEYS = ['v', 'level', 'exp', 'hp', 'mp', 'gold', 'currentFloor', 'savedAt'];
+  var SAVE_ARR_KEYS = ['bag', 'companions', 'party', 'log'];
+  var SAVE_OBJ_KEYS = ['equipped', 'stats'];
+  var SAVE_KNOWN_KEYS = SAVE_NUM_KEYS.concat(SAVE_ARR_KEYS, SAVE_OBJ_KEYS, ['region', 'auto', 'fxDensity']);
+
+  /* 들어온 JSON 이 세이브 모양인지 검증한다. 잘못된 타입이면 이유 문자열을, 괜잖으면 '' 를 돌려준다. */
+  function validateSaveData(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return '세이브 JSON이 아닙니다 (객체가 아님)';
+    var hasKnown = SAVE_KNOWN_KEYS.some(function (k) { return data[k] !== undefined; });
+    if (!hasKnown) return '다크 스토리 RPG 세이브 형식이 아닙니다 (아는 항목이 없음)';
+    var i, k;
+    for (i = 0; i < SAVE_NUM_KEYS.length; i++) {
+      k = SAVE_NUM_KEYS[i];
+      if (data[k] !== undefined && (typeof data[k] !== 'number' || !isFinite(data[k]))) return '숫자여야 할 항목(' + k + ')의 타입이 올바르지 않습니다';
+    }
+    for (i = 0; i < SAVE_ARR_KEYS.length; i++) {
+      k = SAVE_ARR_KEYS[i];
+      if (data[k] !== undefined && !Array.isArray(data[k])) return '목록이어야 할 항목(' + k + ')의 타입이 올바르지 않습니다';
+    }
+    for (i = 0; i < SAVE_OBJ_KEYS.length; i++) {
+      k = SAVE_OBJ_KEYS[i];
+      if (data[k] !== undefined && (typeof data[k] !== 'object' || data[k] === null || Array.isArray(data[k]))) return '객체여야 할 항목(' + k + ')의 타입이 올바르지 않습니다';
+    }
+    if (data.region !== undefined && typeof data.region !== 'string') return '지역(region) 항목의 타입이 올바르지 않습니다';
+    if (data.auto !== undefined && typeof data.auto !== 'boolean') return '자동 사냥(auto) 항목의 타입이 올바르지 않습니다';
+    if (data.fxDensity !== undefined && typeof data.fxDensity !== 'string') return '이펙트 밀도(fxDensity) 항목의 타입이 올바르지 않습니다';
+    return '';
+  }
+
+  /* 저장 객체를 항상 현재 스키마로 정규화한다(구버전 키 · 누락 필드 흡수).
+     반환: { ok:true, state } 또는 { ok:false, error } — 실패 시 현재 S 는 건드리지 않는다. */
+  function normalizeSaveData(data) {
+    var err = validateSaveData(data);
+    if (err) return { ok: false, error: err };
 
     var d = defaultState();
     for (var k in d) {
@@ -242,16 +292,53 @@
       d.region = byFloor ? byFloor.id : REGIONS[0].id;
     }
     d.currentFloor = regionOf(d.region).floor;
-    d.log = Array.isArray(d.log) ? d.log.filter(function (l) { return l && typeof l.t === 'string'; }).slice(-3) : [];
-    d.stats = (d.stats && typeof d.stats === 'object') ? d.stats : { kills: 0, captures: 0, deaths: 0 };
+    d.log = Array.isArray(d.log) ? d.log.filter(function (l) { return l && typeof l.t === 'string'; }).slice(-LOG_MAX) : [];
+    var stRaw = (d.stats && typeof d.stats === 'object' && !Array.isArray(d.stats)) ? d.stats : {};
+    d.stats = {
+      kills: Math.max(0, Math.floor(Number(stRaw.kills)) || 0),
+      captures: Math.max(0, Math.floor(Number(stRaw.captures)) || 0),
+      deaths: Math.max(0, Math.floor(Number(stRaw.deaths)) || 0)
+    };
     /* Ch.04-B: 자동 사냥 옵션 기본값은 ON — 저장에 없거나 깨졌으면 켜진 상태로 복원 */
     d.auto = d.auto !== false;
+    /* Ch.05-B: 이펙트 밀도 정규화 — 'lite' 만 간소화, 나머지(없음·오타·구버전)는 기본 'full' */
+    d.fxDensity = FX_DENSITY_MODES.indexOf(d.fxDensity) >= 0 ? d.fxDensity : 'full';
+    return { ok: true, state: d };
+  }
 
+  /* 정규화된 상태를 현재 게임에 앉힌다(HP·MP 범위 보정 포함) */
+  function applyState(d) {
     S = d;
     var st = stats();
     S.hp = clamp(Math.round(S.hp) || st.maxHp, 0, st.maxHp);
     S.mp = clamp(Math.round(S.mp) || 0, 0, st.maxMp);
     if (S.hp <= 0) S.hp = Math.round(st.maxHp * 0.6);
+  }
+
+  /* 상태를 통째로 갈아 끼운 뒤(불러오기 · 초기화) 전투 진행 중 임시값을 모두 비운다 */
+  function resetRuntimeForNewState() {
+    clearBattleTransient();
+    RT.monster = null;
+    RT.cds = {};
+    RT.compAcc = {};
+    RT.engaged = false;
+    RT.captureCd = 0;
+    RT.dead = false;
+    RT.lastTap = 0;
+    RT.acc = { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 };
+    $('heroSprite').classList.remove('dead');
+    $('monSprite').classList.remove('dead');
+  }
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { raw = null; }
+    if (!raw) return false;
+    var data = null;
+    try { data = JSON.parse(raw); } catch (e) { return false; }
+    var res = normalizeSaveData(data);
+    if (!res.ok) return false;
+    applyState(res.state);
     return true;
   }
 
@@ -695,6 +782,7 @@
     $('regionName').textContent = r.label;
     $('app').setAttribute('data-region', S.region);
     $('app').setAttribute('data-floor', String(r.floor));   /* Ch.04-B: 층(지역) 전환 동기화 표식 */
+    $('app').setAttribute('data-fx-density', S.fxDensity === 'lite' ? 'lite' : 'full');   /* Ch.05-B: 이펙트 밀도 표식(간소화 CSS) */
     $('lvChip').textContent = 'Lv.' + S.level;
     $('goldChip').textContent = S.gold + ' G';
     var w = weightUsed();
@@ -824,16 +912,84 @@
     btn.classList.add('flash');
   }
 
+  /* ---------------- Ch.05-B: 전투 로그 2.0 — 3줄 고정 창 + 전체 기록 시트 ---------------- */
+  /* 연속으로 똑같은 로그(같은 문장·같은 색)를 하나로 묶는다. S.log 데이터는 그대로 두고 화면에서만 합친다. */
+  function logGroups(entries) {
+    var groups = [];
+    (entries || []).forEach(function (l) {
+      if (!l || typeof l.t !== 'string') return;
+      var c = l.c || '';
+      var last = groups[groups.length - 1];
+      if (last && last.t === l.t && last.c === c) last.n += 1;
+      else groups.push({ t: l.t, c: c, n: 1 });
+    });
+    return groups;
+  }
+
+  /* 합친 줄은 data-repeat="×N" 으로 횟수 배지를 붙인다(::after 로 그려서 textContent 는 한 줄 그대로) */
+  function logItemHtml(g) {
+    return '<li class="' + escapeHtml(g.c) + '"' + (g.n > 1 ? ' data-repeat="×' + g.n + '"' : '') + '>' + escapeHtml(g.t) + '</li>';
+  }
+
+  function isLogPinned(el) {
+    return !el || (el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+  }
+
   function renderLog() {
     var ul = $('battleLog');
-    ul.innerHTML = S.log.slice(-3).map(function (l) {
-      return '<li class="' + (l.c || '') + '">' + escapeHtml(l.t) + '</li>';
-    }).join('');
+    if (!ul) return;
+    /* 최근 LOG_LINES(3)개 '묶음'만 보여 준다 — 높이 고정·연속 중복은 ×N 배지로 합침 */
+    ul.innerHTML = logGroups(S.log).slice(-LOG_LINES).map(logItemHtml).join('');
+    if (UI.logOpen) renderLogSheet();
+  }
+
+  /* 전체 기록 시트: S.log(최대 30줄)을 전부 그리고, 맨 아래에 고정(pinned)되어 있으면 새 로그를 따라간다.
+     사용자가 위로 스크롤해 올린 상태에서는 스크롤 위치를 그대로 두고 '새 기록' 배지만 알린다(튐 방지). */
+  function renderLogSheet() {
+    var list = $('logSheetList');
+    if (!list) return;
+    var pinned = UI.logForceBottom || isLogPinned(list);
+    var prevTop = list.scrollTop;
+    var groups = logGroups(S.log);
+    list.innerHTML = groups.length
+      ? groups.map(logItemHtml).join('')
+      : '<li class="empty">아직 전투 기록이 없다.</li>';
+    if (pinned) {
+      list.scrollTop = list.scrollHeight;
+      hideLogNew();
+    } else {
+      list.scrollTop = prevTop;
+      if (UI.logOpen) showLogNew();
+    }
+  }
+
+  function showLogNew() { var n = $('logSheetNew'); if (n) n.hidden = false; }
+  function hideLogNew() { var n = $('logSheetNew'); if (n) n.hidden = true; }
+
+  function openLogSheet() {
+    UI.logOpen = true;
+    UI.logForceBottom = true;
+    var sheet = $('logSheet');
+    if (sheet) sheet.hidden = false;
+    renderLogSheet();
+    UI.logForceBottom = false;
+  }
+
+  function closeLogSheet() {
+    UI.logOpen = false;
+    var sheet = $('logSheet');
+    if (sheet) sheet.hidden = true;
+  }
+
+  function onLogSheetScroll() {
+    var list = $('logSheetList');
+    if (!list) return;
+    if (isLogPinned(list)) hideLogNew();
   }
 
   function pushLog(text, cls) {
     S.log.push({ t: text, c: cls || '' });
-    if (S.log.length > 3) S.log = S.log.slice(-3);
+    if (S.log.length > LOG_MAX) S.log = S.log.slice(-LOG_MAX);
     renderLog();
   }
 
@@ -844,20 +1000,46 @@
   }
 
   /* ---------------- 연출 ---------------- */
+  /* Ch.05-B: 데미지 팝업 — 전투 창(#battle) 안으로 좌표를 클램프하고 단위 이름표(HP 바 포함)를 가리지 않는다.
+     · 좌우: 팝업 폭 절반까지 계산해 전투 창 밖으로 잘리지 않게
+     · 위: 이름표 위로 모두 띄울 공간이 있으면 그 위(떠오른 뒤에도 전투 창 안) · 없으면(360×780처럼 좁으면) 이름표 바로 아래
+       → 상단 바·단위 HP 바·하단 HP/MP 게이지를 절대 가리지 않는다
+     · 간소화(lite) 모드: 동시 팝업을 POPUP_MAX_LITE(4)개로 제한하고 보여 주는 시간을 짧게 */
   function popup(target, text, kind) {
     /* Ch.02: 팝업은 전용 레이어(#popupLayer, 이펙트보다 위)에 띄운다 */
     var layer = $('popupLayer');
     if (!layer) return;
+    var lite = S.fxDensity === 'lite';
+    var maxPop = lite ? POPUP_MAX_LITE : POPUP_MAX;
+    while (layer.children.length >= maxPop) layer.removeChild(layer.firstChild);   /* 오래된 팝업부터 치우기 */
     var el = $(target === 'mon' ? 'monSprite' : 'heroSprite');
     var b = $('battle').getBoundingClientRect();
     var r = el.getBoundingClientRect();
+    var fighter = el.closest ? el.closest('.fighter') : null;
+    var tagEl = fighter ? fighter.querySelector('.unit-tag') : null;
     var d = document.createElement('div');
     d.className = 'popup ' + (kind || 'normal');
     d.textContent = text;
-    d.style.left = (r.left - b.left + r.width / 2 + (Math.random() * 68 - 34)) + 'px';
-    d.style.bottom = (b.bottom - r.top + 34 + Math.round(Math.random() * 8)) + 'px';
+    d.style.visibility = 'hidden';
+    d.style.left = '0px';
+    d.style.top = '0px';
     layer.appendChild(d);
-    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 950);
+    var dw = d.offsetWidth, dh = d.offsetHeight;
+    var cx = (r.left - b.left) + r.width / 2 + (Math.random() * 48 - 24);
+    cx = clamp(cx, POPUP_EDGE + dw / 2, Math.max(POPUP_EDGE + dw / 2, b.width - POPUP_EDGE - dw / 2));
+    var tagTop = tagEl ? (tagEl.getBoundingClientRect().top - b.top) : (r.top - b.top - 4);
+    var tagBottom = tagEl ? (tagEl.getBoundingClientRect().bottom - b.top) : (r.top - b.top);
+    var top;
+    if (tagTop >= dh + POPUP_RISE) {
+      top = tagTop - dh - 2;                                    /* 이름표 바로 위 */
+    } else {
+      top = tagBottom + 2;                                      /* 이름표 바로 아래(스프라이트 머리 위) */
+    }
+    top = clamp(top, 2, Math.max(2, b.height - dh - 2));        /* 전투 창 안으로 최종 클램프 */
+    d.style.left = cx + 'px';
+    d.style.top = top + 'px';
+    d.style.visibility = '';
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, lite ? 680 : 950);
   }
 
   function shake(who) {
@@ -882,6 +1064,7 @@
   /* 전투 창(#battle)만 120ms 미세 셰이크. 상단 바·상태 바·패널·탭 바는 건드리지 않는다. */
   var battleShakeTimer = 0;
   function battleShake() {
+    if (S.fxDensity === 'lite') return;   /* Ch.05-B: 간소화 모드에서는 화면 흔들림을 끈다 */
     var el = $('battle');
     el.classList.remove('shake');
     void el.offsetWidth;
@@ -903,9 +1086,17 @@
     setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, ttl || 800);
   }
 
+  /* Ch.05-B: 이펙트 상자를 전투 창 안으로 클램프 — 상단 바·상태 바(HP/MP 게이지)는 전투 창 밖이라 침범할 수 없다.
+     간소화(lite) 모드에서는 파티클 수를 줄이고(불티 12→3 · 치유 10→3) 충격파 링을 한 겹만 그린다. */
   function skillFx(kind, target) {
     var el = $(target === 'mon' ? 'monSprite' : 'heroSprite');
     var p = fxCenter(el);
+    var b = $('battle').getBoundingClientRect();
+    var lite = S.fxDensity === 'lite';
+    var halfW = kind === 'flame' ? 78 : 66;               /* .fx-flame 156px · .fx-strike/.fx-heal 132px */
+    var halfH = kind === 'heal' ? 72 : kind === 'flame' ? 78 : 66;
+    p.x = clamp(p.x, halfW + 2, Math.max(halfW + 2, b.width - halfW - 2));
+    p.y = clamp(p.y, halfH + 2, Math.max(halfH + 2, b.height - halfH - 2));
     var box = document.createElement('div');
     box.className = 'fx fx-' + kind;
     box.setAttribute('data-fx', kind);
@@ -913,8 +1104,8 @@
     box.style.top = p.y + 'px';
 
     if (kind === 'strike') {
-      /* 강타: 짧은 타격 플래시 + 충격파 링 2겹 */
-      box.innerHTML = '<i class="fx-flash"></i><i class="fx-ring"></i><i class="fx-ring r2"></i>';
+      /* 강타: 짧은 타격 플래시 + 충격파 링 2겹(간소화: 1겹) */
+      box.innerHTML = '<i class="fx-flash"></i><i class="fx-ring"></i>' + (lite ? '' : '<i class="fx-ring r2"></i>');
       addFx(box, 520);
       return;
     }
@@ -926,7 +1117,8 @@
         '<path class="s1" d="M14 100 Q56 12 108 20"/>' +
         '<path class="s2" d="M20 102 Q60 22 106 26"/>' +
         '</svg>';
-      for (var i = 0; i < 12; i++) {
+      var emberCount = lite ? 3 : 12;
+      for (var i = 0; i < emberCount; i++) {
         var em = document.createElement('i');
         em.className = 'fx-ember';
         var ang = Math.random() * Math.PI * 2;
@@ -945,7 +1137,8 @@
     if (kind === 'heal') {
       /* 치유의 숨결: 초록 상승 오라 + 힐 파티클(+ 모양) */
       box.innerHTML = '<i class="fx-heal-aura"></i>';
-      for (var j = 0; j < 10; j++) {
+      var healCount = lite ? 3 : 10;
+      for (var j = 0; j < healCount; j++) {
         var hp = document.createElement('i');
         hp.className = 'fx-heal-particle';
         hp.textContent = '+';
@@ -978,7 +1171,7 @@
     settings: ['설정', '저장과 초기화']
   };
 
-  function renderPanel() {
+  function renderPanel(force) {
     var info = TAB_INFO[UI.tab];
     $('panelTitle').textContent = info[0];
     $('panelSub').textContent = info[1];
@@ -986,6 +1179,10 @@
       t.classList.toggle('active', t.getAttribute('data-tab') === UI.tab);
     });
     var body = $('panelBody');
+    /* Ch.05-B: 설정 탭의 입력칸(textarea/input)에 포커스가 있으면 자동 갱신으로 패널을 다시 그리지 않는다(입력·붙여넣기 중단 방지).
+       값은 UI.importText · UI.exportText 에 저장되므로 강제로 다시 그려도 남는다. */
+    var ae = document.activeElement;
+    if (!force && UI.tab === 'settings' && ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT') && body.contains(ae)) return;
     var scroll = body.scrollTop;
     body.innerHTML = ({
       hunt: panelHunt,
@@ -1146,25 +1343,262 @@
       '</div>';
   }
 
+  /* Ch.05-B: [설정] 탭 — 수동 저장·초기화 + 이펙트 밀도(기본/간소화) + 세이브 JSON 백업·복원 */
   function panelSettings() {
     var last = S.savedAt ? new Date(S.savedAt) : null;
     var time = last
       ? ('0' + last.getHours()).slice(-2) + ':' + ('0' + last.getMinutes()).slice(-2) + ':' + ('0' + last.getSeconds()).slice(-2)
       : '아직 없음';
+    var lite = S.fxDensity === 'lite';
+    var exportMsg = '<div class="save-msg' + (UI.exportErr ? ' err' : '') + '" id="exportMsg" role="status">' + escapeHtml(UI.exportMsg) + '</div>';
+    var importMsg = '<div class="save-msg' + (UI.importErr ? ' err' : '') + '" id="importMsg" role="status">' + escapeHtml(UI.importMsg) + '</div>';
     return (
       '<div class="setrow">' +
       '<button class="mini gold" type="button" data-act="save" style="flex:1">수동 저장</button>' +
-      '<button class="mini danger" type="button" data-act="reset" style="flex:1">' +
-      (UI.resetArmed ? '정말 초기화? (한 번 더)' : '초기화') +
-      '</button></div>' +
+      '<button class="mini danger" type="button" data-act="reset" style="flex:1">초기화</button>' +
+      '</div>' +
       '<div class="stat-grid">' +
       '<div class="cell">처치한 몬스터<b>' + (S.stats.kills || 0) + '</b></div>' +
       '<div class="cell">포획 성공<b>' + (S.stats.captures || 0) + '</b></div>' +
       '<div class="cell">쓰러진 횟수<b>' + (S.stats.deaths || 0) + '</b></div>' +
       '<div class="cell">마지막 저장<b>' + time + '</b></div>' +
       '</div>' +
-      '<div class="card-desc" style="margin-top:7px">진행 상황은 바뀔 때마다 자동으로 저장된다. 저장 위치는 이 브라우저의 localStorage(‘' + SAVE_KEY + '’)이다.</div>'
+      '<div class="set-sec" id="fxDensitySec">' +
+      '<div class="set-sec-title">이펙트 밀도</div>' +
+      '<div class="seg" role="group" aria-label="이펙트 밀도">' +
+      '<button type="button" class="seg-btn' + (!lite ? ' is-on' : '') + '" data-act="fx-density" data-density="full" aria-pressed="' + (!lite ? 'true' : 'false') + '">기본</button>' +
+      '<button type="button" class="seg-btn' + (lite ? ' is-on' : '') + '" data-act="fx-density" data-density="lite" aria-pressed="' + (lite ? 'true' : 'false') + '">간소화</button>' +
+      '</div>' +
+      '<div class="card-desc">간소화: 불티·치유 파티클을 줄이고 화면 흔들림을 꺼 팝업이 겹쳐도 시야가 깔끔하다.</div>' +
+      '</div>' +
+      '<div class="set-sec" id="saveBackupSec">' +
+      '<div class="set-sec-title">세이브 백업 · 복원 (JSON)</div>' +
+      '<div class="setrow">' +
+      '<button class="mini gold" type="button" data-act="export" style="flex:1">JSON 내보내기</button>' +
+      '<button class="mini" type="button" data-act="download" style="flex:1">파일로 저장</button>' +
+      '</div>' +
+      '<textarea id="saveExportText" class="save-text" readonly aria-label="내보낸 세이브 JSON" placeholder="JSON 내보내기를 누르면 여기에 세이브가 표시된다">' + escapeHtml(UI.exportText) + '</textarea>' +
+      '<div class="setrow" style="margin-top:5px">' +
+      '<button class="mini" type="button" data-act="copy-export" id="copyExportBtn" style="flex:1">복사</button>' +
+      '<button class="mini" type="button" data-act="clear-export" style="flex:1">지우기</button>' +
+      '</div>' +
+      exportMsg +
+      '<textarea id="saveImportText" class="save-text" aria-label="불러올 세이브 JSON" placeholder="백업한 JSON을 여기에 붙여넣고 [불러오기]">' + escapeHtml(UI.importText) + '</textarea>' +
+      '<div class="setrow" style="margin-top:5px">' +
+      '<button class="mini gold" type="button" data-act="import" style="flex:1">불러오기</button>' +
+      '<label class="mini file-btn" style="flex:1">파일 선택<input type="file" id="saveImportFile" accept=".json,application/json" hidden></label>' +
+      '</div>' +
+      importMsg +
+      '<div class="card-desc" style="margin-top:6px">잘못된 JSON은 기존 세이브를 건드리지 않고 오류만 알린다. 불러오기는 기존 스키마로 정규화해 안전하게 복원한다.</div>' +
+      '</div>' +
+      '<div class="card-desc" style="margin-top:7px">전투 창 아래 로그를 탭하면 최근 30줄의 전체 전투 기록이 열린다. 진행 상황은 바뀔 때마다 자동으로 저장된다. 저장 위치는 이 브라우저의 localStorage(‘' + SAVE_KEY + '’)이다.</div>'
     );
+  }
+
+  /* ---------------- Ch.05-B: 설정 동작 (이펙트 밀도 · 백업/복원 · 초기화 모달) ---------------- */
+  function renderMsg(id, msg, isErr) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = msg || '';
+    el.classList.toggle('err', !!isErr);
+  }
+
+  function setFxDensity(mode) {
+    var next = FX_DENSITY_MODES.indexOf(mode) >= 0 ? mode : 'full';
+    if (S.fxDensity === next) return;
+    S.fxDensity = next;
+    renderTop();
+    save();
+    renderPanel(true);
+    toast(next === 'lite' ? '이펙트 밀도: 간소화' : '이펙트 밀도: 기본');
+  }
+
+  /* 현재 세이브를 JSON 문자열로 (2칸 들여쓰기로 읽기 쉽게) */
+  function buildSaveJson() { return JSON.stringify(S, null, 2); }
+
+  function fileStamp() {
+    var d = new Date();
+    var p = function (n) { return ('0' + n).slice(-2); };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function doExport() {
+    UI.exportText = buildSaveJson();
+    UI.exportMsg = '세이브 JSON을 만들었다 — [복사]하거나 [파일로 저장]을 누른다';
+    UI.exportErr = false;
+    var ta = $('saveExportText');
+    if (ta) { ta.value = UI.exportText; }
+    renderMsg('exportMsg', UI.exportMsg, false);
+    toast('세이브 JSON 내보내기 완료');
+  }
+
+  /* 클립보드 API 실패(모바일 웹뷰·인앱) 시 텍스트 영역을 전체 선택해 두고 execCommand('copy') → 그것도 안 되면 직접 복사 안내 */
+  function doCopyExport() {
+    var ta = $('saveExportText');
+    if (!ta || !ta.value) {
+      UI.exportMsg = '먼저 [JSON 내보내기]를 눌러 주세요';
+      UI.exportErr = true;
+      renderMsg('exportMsg', UI.exportMsg, true);
+      return;
+    }
+    var text = ta.value;
+    var fallback = function () {
+      var selected = false;
+      try {
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        selected = true;
+      } catch (e) { selected = false; }
+      var ok = false;
+      try { ok = !!(document.execCommand && document.execCommand('copy')); } catch (e) { ok = false; }
+      if (ok) {
+        UI.exportMsg = '복사되었다 (텍스트 영역 폴백)';
+      } else {
+        UI.exportMsg = '클립보드를 쓸 수 없다 — 선택된 텍스트 영역을 길게 눌러 직접 복사해 달라';
+      }
+      UI.exportErr = false;
+      renderMsg('exportMsg', UI.exportMsg, false);
+      toast(ok ? '복사 완료 (폴백)' : '텍스트 영역을 직접 복사해 주세요');
+      return selected;
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        UI.exportMsg = '세이브 JSON을 클립보드에 복사했다';
+        UI.exportErr = false;
+        renderMsg('exportMsg', UI.exportMsg, false);
+        toast('복사 완료');
+      }).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  /* JSON 파일로 내려받기(Blob + <a download>) */
+  function doDownload() {
+    var json = buildSaveJson();
+    var name = 'dark-story-save-' + fileStamp() + '.json';
+    UI.exportText = json;
+    UI.exportErr = false;
+    var ta = $('saveExportText');
+    if (ta) ta.value = json;
+    try {
+      var blob = new Blob([json], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      }, 0);
+      UI.exportMsg = '세이브 파일을 내려받았다: ' + name;
+      renderMsg('exportMsg', UI.exportMsg, false);
+      toast('세이브 파일 저장: ' + name);
+    } catch (e) {
+      UI.exportMsg = '파일 저장을 쓸 수 없다 — [JSON 내보내기] → [복사]를 이용해 달라';
+      UI.exportErr = true;
+      renderMsg('exportMsg', UI.exportMsg, true);
+      toast('파일 저장 불가 — 텍스트 복사를 이용해 주세요');
+    }
+  }
+
+  function importFailed(msg) {
+    UI.importMsg = msg;
+    UI.importErr = true;
+    renderMsg('importMsg', msg, true);
+    toast(msg.length > 34 ? msg.slice(0, 32) + '…' : msg);
+    return false;
+  }
+
+  /* 붙여넣은 JSON 문자열을 검증 → 정규화 → 적용. 실패하면 기존 세이브·화면을 전혀 건드리지 않는다. */
+  function importSaveJson(raw) {
+    var text = String(raw == null ? '' : raw).trim();
+    UI.importErr = false;
+    if (!text) return importFailed('붙여넣은 JSON이 비어 있다 — 백업 JSON을 붙여넣어 달라');
+    var data;
+    try { data = JSON.parse(text); }
+    catch (e) { return importFailed('JSON 읽기 실패 — 깨진 JSON이다. 기존 세이브는 그대로 두었다'); }
+    var res = normalizeSaveData(data);
+    if (!res.ok) return importFailed('불러오기 실패 — ' + res.error + '. 기존 세이브는 그대로 두었다');
+    applyState(res.state);
+    resetRuntimeForNewState();
+    UI.importMsg = '불러오기 완료 — Lv.' + S.level + ' · ' + S.gold + ' G · 동료 ' + S.companions.length + '마리';
+    UI.importErr = false;
+    UI.exportText = '';
+    UI.exportMsg = '';
+    spawn();
+    renderAuto();
+    renderAll();
+    save();
+    renderMsg('importMsg', UI.importMsg, false);
+    toast('세이브 불러오기 완료 — Lv.' + S.level);
+    return true;
+  }
+
+  function doImportFromTextarea() {
+    var ta = $('saveImportText');
+    if (ta) UI.importText = ta.value;
+    importSaveJson(UI.importText);
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    if (file.size > 1024 * 200) { importFailed('파일이 너무 크다 — 세이브 JSON(보통 수 KB)을 골라 달라'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      UI.importText = String(reader.result || '');
+      var ta = $('saveImportText');
+      if (ta) ta.value = UI.importText;
+      importSaveJson(UI.importText);
+    };
+    reader.onerror = function () { importFailed('파일을 읽지 못했다. 기존 세이브는 그대로 두었다'); };
+    reader.readAsText(file);
+  }
+
+  /* 초기화 2단계 확인 모달 — window.confirm 대신 앱 안 모달(경고 + 확인 체크 + 2차 확인 버튼) */
+  function openResetModal() {
+    UI.resetModal = true;
+    var back = $('modalBackdrop'), m = $('resetModal'), chk = $('resetConfirmCheck'), ok = $('resetConfirmBtn');
+    if (chk) chk.checked = false;
+    if (ok) ok.disabled = true;
+    if (back) back.hidden = false;
+    if (m) m.hidden = false;
+    var app = $('app');
+    if (app) app.classList.add('modal-open');
+  }
+
+  function closeResetModal() {
+    UI.resetModal = false;
+    var back = $('modalBackdrop'), m = $('resetModal');
+    if (back) back.hidden = true;
+    if (m) m.hidden = true;
+    var app = $('app');
+    if (app) app.classList.remove('modal-open');
+  }
+
+  function confirmReset() {
+    var chk = $('resetConfirmCheck');
+    if (!chk || !chk.checked) return;   /* 확인 체크 전에는 절대 실행하지 않는다 */
+    closeResetModal();
+    performReset();
+  }
+
+  function performReset() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    S = defaultState();
+    resetRuntimeForNewState();
+    UI.exportText = ''; UI.exportMsg = ''; UI.exportErr = false;
+    UI.importText = ''; UI.importMsg = ''; UI.importErr = false;
+    pushLog('모든 기록을 지우고 처음부터 시작한다.', 'gold');
+    spawn();
+    renderAuto();
+    renderAll();
+    save();
+    toast('초기화 완료');
   }
 
   /* ---------------- 패널 동작 ---------------- */
@@ -1181,7 +1615,19 @@
     if (act === 'party') { toggleParty(id); return; }
     if (act === 'promote') { promoteCompanion(id); return; }
     if (act === 'save') { save(true); return; }
-    if (act === 'reset') { handleReset(); return; }
+    if (act === 'reset') { openResetModal(); return; }   /* Ch.05-B: 2단계 확인 모달 */
+    if (act === 'fx-density') { setFxDensity(btn.getAttribute('data-density')); return; }
+    if (act === 'export') { doExport(); return; }
+    if (act === 'download') { doDownload(); return; }
+    if (act === 'copy-export') { doCopyExport(); return; }
+    if (act === 'clear-export') {
+      UI.exportText = ''; UI.exportMsg = ''; UI.exportErr = false;
+      var ta = $('saveExportText');
+      if (ta) ta.value = '';
+      renderMsg('exportMsg', '', false);
+      return;
+    }
+    if (act === 'import') { doImportFromTextarea(); return; }
   }
 
   /* Ch.04-B: 층(지역) 전환 준비 — 이전 전투 대상의 팝업·이펙트·타이머·교전 상태를 모두 비운다 */
@@ -1311,36 +1757,9 @@
     save();
   }
 
+  /* Ch.05-B: 예전 '한 번 더 누르기' 대신 앱 안 2단계 확인 모달을 연다 */
   function handleReset() {
-    if (!UI.resetArmed) {
-      UI.resetArmed = true;
-      clearTimeout(UI.resetTimer);
-      UI.resetTimer = setTimeout(function () {
-        UI.resetArmed = false;
-        if (UI.tab === 'settings') renderPanel();
-      }, 3500);
-      renderPanel();
-      toast('한 번 더 누르면 모든 진행이 사라진다');
-      return;
-    }
-    clearTimeout(UI.resetTimer);
-    UI.resetArmed = false;
-    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-    S = defaultState();
-    RT.monster = null;
-    RT.cds = {};
-    RT.compAcc = {};
-    RT.engaged = false;
-    RT.captureCd = 0;
-    RT.dead = false;
-    RT.acc = { player: 0, mon: 0, mp: 0, respawn: 0, save: 0 };
-    $('heroSprite').classList.remove('dead');
-    $('monSprite').classList.remove('dead');
-    pushLog('모든 기록을 지우고 처음부터 시작한다.', 'gold');
-    spawn();
-    renderAll();
-    save();
-    toast('초기화 완료');
+    openResetModal();
   }
 
   /* ---------------- 게임 루프 ---------------- */
@@ -1404,9 +1823,15 @@
   /* ---------------- 초기화 ---------------- */
   function bindEvents() {
     $('battle').addEventListener('click', function (e) {
-      if (e.target.closest('button')) return;
+      /* Ch.05-B: 버튼 · 기록 시트 안은 전투 탭으로 치지 않는다. 기록 창(#battleLog)을 탭하면 전체 기록 시트를 연다 */
+      if (e.target.closest('button, #logSheet')) return;
+      if (e.target.closest('#battleLog')) { openLogSheet(); return; }
       basicAttack();
     });
+    var logClose = $('logSheetClose');
+    if (logClose) logClose.addEventListener('click', function () { closeLogSheet(); });
+    var logList = $('logSheetList');
+    if (logList) logList.addEventListener('scroll', onLogSheetScroll, { passive: true });
     $('autoBtn').addEventListener('click', function () {
       S.auto = !S.auto;
       renderAuto();
@@ -1415,14 +1840,36 @@
     });
     $('captureBtn').addEventListener('click', tryCapture);
     $('panelBody').addEventListener('click', onPanelClick);
+    /* Ch.05-B: 설정 탭 입력칸 — 붙여넣은 JSON을 UI 상태에 보존(자동 갱신으로 패널이 다시 그려져도 남는다) */
+    $('panelBody').addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'saveImportText') UI.importText = e.target.value;
+    });
+    $('panelBody').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'saveImportFile') handleImportFile(e.target.files && e.target.files[0]);
+    });
+    /* Ch.05-B: 초기화 2단계 확인 모달 */
+    var back = $('modalBackdrop');
+    if (back) back.addEventListener('click', function (e) { if (e.target === back) closeResetModal(); });
+    var cancelBtn = $('resetCancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeResetModal);
+    var confirmBtn = $('resetConfirmBtn');
+    if (confirmBtn) confirmBtn.addEventListener('click', confirmReset);
+    var resetChk = $('resetConfirmCheck');
+    if (resetChk) resetChk.addEventListener('change', function () {
+      var ok = $('resetConfirmBtn');
+      if (ok) ok.disabled = !resetChk.checked;   /* 체크해야만 '모두 지우기' 버튼이 열린다 */
+    });
     document.querySelectorAll('#tabbar .tab').forEach(function (t) {
       t.addEventListener('click', function () {
         UI.tab = t.getAttribute('data-tab');
-        UI.resetArmed = false;
-        renderPanel();
+        renderPanel(true);
       });
     });
     document.addEventListener('keydown', function (e) {
+      if (UI.resetModal) {
+        if (e.code === 'Escape') closeResetModal();
+        return;
+      }
       if (e.code === 'Space') { e.preventDefault(); basicAttack(); }
     });
     document.addEventListener('visibilitychange', function () {

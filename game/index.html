@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d17">
-<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.04-B)">
-<title>다크 스토리 RPG · Ch.04-B</title>
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.05-B)">
+<title>다크 스토리 RPG · Ch.05-B</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -79,7 +79,17 @@
       </button>
     </div>
 
-    <ul id="battleLog" aria-live="polite"></ul>
+    <ul id="battleLog" aria-live="polite" title="탭하면 전체 전투 기록이 열립니다"></ul>
+
+    <!-- Ch.05-B: 전체 전투 기록 시트 — 탭하면 열리고, 맨 아래에 고정(스크롤 튐 방지)된다 -->
+    <div id="logSheet" class="log-sheet" hidden>
+      <div class="log-sheet-head">
+        <span class="log-sheet-title">전투 기록</span>
+        <span class="log-sheet-new" id="logSheetNew" hidden>새 기록</span>
+        <button type="button" class="log-sheet-close" id="logSheetClose" aria-label="전투 기록 닫기">닫기</button>
+      </div>
+      <ul id="logSheetList" class="log-sheet-list"></ul>
+    </div>
   </main>
 
   <!-- ③ 하단 상태 바 : HP·MP·EXP + 스킬 퀵슬롯 -->
@@ -121,6 +131,19 @@
     <button type="button" class="tab" data-tab="gear"><span class="tab-ico" data-icon="i-shield"></span><span class="tab-txt">장비</span></button>
     <button type="button" class="tab" data-tab="settings"><span class="tab-ico" data-icon="i-gear"></span><span class="tab-txt">설정</span></button>
   </nav>
+
+  <!-- Ch.05-B: 초기화 2단계 확인 모달 — window.confirm 대신 앱 안 모달(경고 + 확인 체크 + 2차 확인 버튼) -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <div id="resetModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle" hidden>
+      <div class="modal-title" id="resetModalTitle">정말 초기화할까요?</div>
+      <div class="modal-desc">모든 진행(레벨·골드·동료·가방·장비·기록)이 사라지고 처음 상태로 돌아갑니다. 이 작업은 되돌릴 수 없습니다.</div>
+      <label class="modal-check"><input type="checkbox" id="resetConfirmCheck"><span>되돌릴 수 없다는 것을 확인했습니다</span></label>
+      <div class="modal-actions">
+        <button type="button" class="mini" id="resetCancelBtn" data-act="reset-cancel">취소</button>
+        <button type="button" class="mini danger" id="resetConfirmBtn" data-act="reset-confirm" disabled>모두 지우기</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
 </div>

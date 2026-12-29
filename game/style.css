@@ -200,6 +200,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
     radial-gradient(1.2px 1.2px at 46% 66%, rgba(210, 200, 255, .35), rgba(0, 0, 0, 0) 60%);
   animation: drift 9s linear infinite;
 }
+/* Ch.05-B: 이펙트 밀도 '간소화' — 떠도는 먼지 애니메이션을 멈춰 시야를 차분하게 */
+#app[data-fx-density="lite"] .bg-dust { animation: none; opacity: .35; }
 @keyframes drift {
   0% { transform: translateY(0); opacity: .35; }
   40% { opacity: .8; }
@@ -728,7 +730,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .btn.capture:disabled { opacity: 1; }
 .btn.capture:disabled .capture-hint { color: var(--cap-hint); }
 
-/* 전투 로그 (최근 3줄) */
+/* 전투 로그 (최근 3묶음 · 높이 고정) — Ch.05-B: 탭하면 전체 기록 시트가 열림 */
 #battleLog {
   position: relative;
   z-index: 3;
@@ -737,6 +739,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   margin: 0;
   padding: 4px 7px;
   height: 54px;
+  max-height: 54px;
+  min-height: 54px;
   background: rgba(6, 5, 10, .76);
   border: 1px solid #241d38;
   border-left: 2px solid #4a3d70;
@@ -748,22 +752,116 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   flex-direction: column;
   justify-content: flex-start;
   gap: 1px;
+  cursor: pointer;
 }
-#battleLog li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#battleLog:active { background: rgba(14, 12, 24, .9); }
+#battleLog li { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #battleLog li:last-child { color: #e6dcc2; }
-#battleLog li.kill { color: #9be6b8; }
-#battleLog li.drop { color: #a9c8ff; }
-#battleLog li.cap { color: #c9a9ff; }
-#battleLog li.warn { color: #ff9a9a; }
-#battleLog li.gold { color: #f0cf8a; }
-#battleLog li.crit {
+/* Ch.05-B: 연속 같은 로그는 data-repeat="×N" 배지로 묶어 보여 준다 */
+#battleLog li[data-repeat],
+#logSheetList li[data-repeat] { padding-right: 32px; }
+#battleLog li[data-repeat]::after,
+#logSheetList li[data-repeat]::after {
+  content: attr(data-repeat);
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 9px;
+  line-height: inherit;
+  color: #ffd98a;
+  opacity: .92;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+#battleLog li.kill, #logSheetList li.kill { color: #9be6b8; }
+#battleLog li.drop, #logSheetList li.drop { color: #a9c8ff; }
+#battleLog li.cap, #logSheetList li.cap { color: #c9a9ff; }
+#battleLog li.warn, #logSheetList li.warn { color: #ff9a9a; }
+#battleLog li.gold, #logSheetList li.gold { color: #f0cf8a; }
+#battleLog li.crit, #logSheetList li.crit {
   color: #ffb43a;
   font-weight: 700;
   letter-spacing: .2px;
   text-shadow: 0 0 6px rgba(255, 150, 40, .6);
 }
-#battleLog li.heal { color: #8dffbe; }
-#battleLog li.comp { color: #7fe3e0; }
+#battleLog li.heal, #logSheetList li.heal { color: #8dffbe; }
+#battleLog li.comp, #logSheetList li.comp { color: #7fe3e0; }
+
+/* ---------------- Ch.05-B: 전체 전투 기록 시트 ----------------
+   전투 창(#battle) 안에만 뜨므로 상단 바·상태 바(HP/MP 게이지)를 절대 가리지 않는다.
+   목록은 남은 높이(max-height) 안에서만 스크롤되고, 맨 아래에 고정(pinned)되어 있으면 새 기록을 따라간다. */
+.log-sheet {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  height: 68%;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 8px);
+  background: rgba(8, 7, 13, .97);
+  border: 1px solid #5a4c86;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .7), inset 0 0 0 1px #000;
+}
+.log-sheet[hidden] { display: none; }
+.log-sheet-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid #2b2440;
+  background: linear-gradient(180deg, #191426, #120f1e);
+  font-size: 11px;
+  color: #f0e4c4;
+}
+.log-sheet-title { flex: 1 1 auto; letter-spacing: .5px; }
+.log-sheet-new {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: #1a1408;
+  background: #ffd98a;
+  padding: 1px 5px;
+  letter-spacing: .3px;
+}
+.log-sheet-new[hidden] { display: none; }
+.log-sheet-close {
+  flex: 0 0 auto;
+  border: 1px solid #4a3d6b;
+  background: linear-gradient(180deg, #261e3a, #171223);
+  color: #ddd2b8;
+  font-size: 10px;
+  padding: 3px 9px;
+  box-shadow: 0 2px 0 #08060d;
+}
+.log-sheet-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  list-style: none;
+  margin: 0;
+  padding: 4px 8px 7px;
+  font-size: 10.5px;
+  line-height: 15.5px;
+  color: #b9b1c8;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.log-sheet-list::-webkit-scrollbar { width: 4px; }
+.log-sheet-list::-webkit-scrollbar-thumb { background: #3b3357; }
+.log-sheet-list li {
+  position: relative;
+  padding: 1px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid rgba(40, 34, 60, .5);
+}
+.log-sheet-list li:last-child { border-bottom: 0; }
+.log-sheet-list li.empty { color: #7f7695; }
 
 /* ---------------- Ch.03: 동료 파티 전투 참전 ---------------- */
 /* 편성된 동료(최대 2마리)가 기사 옆(기사·몬스터 사이 빈 기둥의 중앙)에 작은 32×32 스프라이트로 나란히 선다 */
@@ -1236,6 +1334,69 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 .stat-grid .cell b { display: block; color: #f0e4c4; font-size: 11.5px; font-weight: 400; margin-top: 1px; }
 
+/* ---------------- Ch.05-B: 설정 — 이펙트 밀도 · 세이브 백업/복원 ---------------- */
+.set-sec {
+  margin-top: 7px;
+  padding: 7px 7px 7px;
+  border: 1px solid #2b2440;
+  background: linear-gradient(180deg, #151124, #0e0b18);
+}
+.set-sec-title {
+  font-size: 10.5px;
+  color: #f0c96b;
+  letter-spacing: .4px;
+  margin-bottom: 5px;
+  font-weight: 700;
+}
+.seg { display: flex; gap: 5px; margin-bottom: 5px; }
+.seg-btn {
+  flex: 1 1 0;
+  border: 1px solid #4a3d6b;
+  background: linear-gradient(180deg, #221c33, #14101f);
+  color: #cfc6b0;
+  font-size: 11px;
+  padding: 6px 4px;
+  box-shadow: 0 2px 0 #08060d;
+}
+.seg-btn.is-on {
+  border-color: #ffe9a8;
+  background: linear-gradient(180deg, #ffe9a8, #d4a84b 60%, #b98a2c);
+  color: #16120b;
+  font-weight: 700;
+  box-shadow: 0 0 10px rgba(255, 214, 120, .35), 0 2px 0 #08060d;
+}
+.save-text {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 92px;
+  resize: vertical;
+  margin-top: 5px;
+  padding: 5px 6px;
+  background: #07060c;
+  border: 1px solid #3a3256;
+  color: #d8d0e8;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 13px;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.save-text:focus { outline: 1px solid #8a6b25; }
+.save-msg {
+  font-size: 9.5px;
+  line-height: 13px;
+  color: #9be6b8;
+  margin-top: 4px;
+  word-break: keep-all;
+}
+.save-msg.err { color: #ff9a9a; }
+.save-msg:empty { display: none; }
+.file-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+/* #app 의 user-select:none 을 입력칸에는 풀어 준다(모바일에서 복사·선택 가능) */
+#app textarea, #app input { user-select: text; -webkit-user-select: text; }
+
 /* ---------------- ⑤ 탭 바 (고정 64px) ---------------- */
 #tabbar {
   flex: 0 0 auto;
@@ -1297,10 +1458,54 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------------- Ch.05-B: 초기화 2단계 확인 모달 ---------------- */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 97;
+  background: rgba(3, 2, 8, .8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal {
+  width: 100%;
+  max-width: 320px;
+  padding: 12px;
+  background: linear-gradient(180deg, #1a1527, #110e1b);
+  border: 1px solid #7a4a4a;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .8), inset 0 0 0 1px #000;
+}
+.modal[hidden] { display: none; }
+.modal-title { font-size: 13px; color: #ffd0d0; letter-spacing: .5px; margin-bottom: 6px; }
+.modal-desc { font-size: 10.5px; line-height: 16px; color: #b9b1c8; word-break: keep-all; }
+.modal-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 9px;
+  padding: 6px 7px;
+  background: #0d0b16;
+  border: 1px solid #3a2a3a;
+  font-size: 10.5px;
+  color: #e9dfc7;
+}
+.modal-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #d4a84b;
+}
+.modal-actions { display: flex; gap: 6px; }
+.modal-actions .mini { flex: 1 1 0; padding: 8px 6px; font-size: 11.5px; }
+.modal-actions .mini:disabled { opacity: .45; }
+
 /* ---------------- 짧은 화면 대응 ---------------- */
 @media (max-height: 760px) {
   #panel { height: clamp(138px, 23dvh, 190px); }
-  #battleLog { height: 48px; padding: 3px 7px; font-size: 10px; line-height: 13.5px; }
+  #battleLog { height: 48px; max-height: 48px; min-height: 48px; padding: 3px 7px; font-size: 10px; line-height: 13.5px; }
   .fighter .sprite { width: clamp(88px, 26vw, 112px); height: clamp(88px, 26vw, 112px); }
   .sprite-wrap { height: clamp(88px, 26vw, 112px); }
   .skill { padding: 4px 5px 5px; }
