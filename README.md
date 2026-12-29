@@ -26,6 +26,22 @@
 
 <sub>▲ Ch.04-B 자동 사냥 가드레일 · 스킬 우선순위 · 운디네 해안 2층 동기화 — `운디네 해안 - 2층` 해안 타일, ★심연 해마 `16/175`, 동료 2마리, `자동 사냥 ON`, 전투 로그 `화염 베기! 심연 해마에게 92 데미지!` · `[동료] 슬라임(Lv.2)이 5 데미지!` · `강타! 심연 해마에게 62 데미지!`, 그물이 없어 포획 버튼은 `35% 이하 가능` 수동 대기 (390×844, 모바일 세로형)</sub>
 
+![Ch.05-B 포획 시도 버튼 상태별 대비 미리보기](assets/ch05b-capture-btn-preview.png)
+
+<sub>▲ Ch.05-B 선행 픽스 — 360×780에서 네 상태(활성 `is-ready` · 수동 대기 `is-wait` · 잠김 `is-locked` · 쿨타임 `is-cooling`)의 대비를 한눈에. 모든 상태 글자/안내 대비 **4.5:1 이상**(WCAG AA), `color` 트랜지션 제거로 상태 전환 순간부터 최종 대비로 보인다</sub>
+
+| 활성 (그물 보유 · 수동 즉시 가능) | 수동 대기 (자동 ON · 그물 0개) |
+|---|---|
+| ![Ch.05-B 활성](assets/ch05b-capture-ready.png) | ![Ch.05-B 수동 대기](assets/ch05b-capture-wait.png) |
+
+<sub>▲ 왼쪽: 금빛 바탕 + **진한 다크 글자 `#16120b`** · 오른쪽: 호박색 바탕 + **밝은 금빛 글자 `#ffe6a8`** (360×780). 로그 오른쪽의 `×3`은 연속 같은 데미지를 묶은 배지</sub>
+
+| 미리보기 | 미리보기 |
+|---|---|
+| ![Ch.05-B 세이브 JSON 백업·복원](assets/ch05b-settings-save-preview.png) | ![Ch.05-B 초기화 2단계 확인 모달](assets/ch05b-reset-modal-preview.png) |
+
+<sub>▲ Ch.05-B `[설정]` 탭 — **세이브 JSON 백업·복원**(내보내기·파일로 저장·복사·붙여넣기/파일 불러오기, 360×780)와 **초기화 2단계 확인 모달**(경고 → 확인 체크 → `모두 지우기`)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -95,7 +111,12 @@ dark-story-rpg/
     ├── ch02-crit-preview.png     2장 치명타·화염 베기 화면 캡처
     ├── ch03-companion-preview.png 3장 동료 참전·쿨타임 수정 화면 캡처
     ├── ch04-growth-preview.png   4장-A 동료 성장 카드·중복 조각 로그 캡처
-    └── ch04b-undine-preview.png  4장-B 운디네 해안 - 2층·자동 사냥 화면 캡처
+    ├── ch04b-undine-preview.png  4장-B 운디네 해안 - 2층·자동 사냥 화면 캡처
+    ├── ch05b-capture-btn-preview.png  5장-B 포획 버튼 네 상태 대비 비교(360×780)
+    ├── ch05b-capture-ready.png / ch05b-capture-wait.png / ch05b-capture-locked.png / ch05b-capture-cooling.png
+    ├── ch05b-settings-save-preview.png / ch05b-settings-import-preview.png / ch05b-settings-fx-preview.png
+    ├── ch05b-reset-modal-preview.png  5장-B 초기화 2단계 확인 모달
+    └── ch05b-log-sheet-preview.png    5장-B 전체 전투 기록 시트
 ```
 
 ### 저장소 운영 규칙
@@ -120,15 +141,16 @@ dark-story-rpg/
 | **Ch.03** | 3장 — 동료 파티 전투 참전 (쿨타임 겹침 수정 `Ch.02-Fix`·동료 2마리 배치·자동 공격·미니 팝업·`[동료]` 로그·편성 즉시 반영·저장 복원) | ✅ 완료 | [chapter-03.md](book/chapter-03.md) | [devlog-03.md](book/devlog-03.md) |
 | **Ch.04-A** | 4장-A — 동료 성장·포획 비용 (`normalizeCompanion`·역할 `atk/spd`·승급 `조각 level×3`+`골드 level×80`·포획 35%·포획 그물 우선 차감·일반 60 G/★보스 150 G·중복 조각 +2/+4·실패 50% 환급·3초 쿨타임·`[동료]` 성장 카드) | ✅ 완료 | [chapter-04.md](book/chapter-04.md) | [devlog-04.md](book/devlog-04.md) |
 | **Ch.04-B** | 4장-B — 자동 사냥 그물 포획 가드레일(그물 0개면 골드 차감 0 · 수동 클릭 대기)·스킬 우선순위(HP≤45% 치유의 숨결 → 화염 베기 → 강타)·운디네 해안 - 2층 연결과 대상 동기화(이름·스프라이트·HP 바·로그·팝업·포획 상태·타일 배경·타이머 초기화·`currentFloor`/`auto` 세이브 정규화) | ✅ 완료 | [chapter-04.md](book/chapter-04.md) `4.13`절 | [devlog-04.md](book/devlog-04.md) `[Ch.04-B]` |
+| **Ch.05-B** | 5장-B — 모바일 UX & 세이브 안전화: 포획 시도 버튼 상태별 클래스(`is-ready`·`is-wait`·`is-cooling`·`is-locked`)·WCAG AA 대비 고정(선행 픽스 `7eed97e`)·전투 로그 3줄 고정+연속 중복 `×N` 묶음+전체 기록 시트(pinned 스크롤·`새 기록` 배지)·데미지 팝업/이펙트 좌표 클램프(이름표 회피)·이펙트 밀도 옵션(기본/간소화 `fxDensity`)·세이브 JSON 백업/복원(내보내기·복사 폴백·파일 저장·불러오기 검증/정규화)·초기화 2단계 확인 모달(`window.confirm` 미사용) | ✅ 완료 | [chapter-05.md](book/chapter-05.md) | [devlog-05.md](book/devlog-05.md) |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어집니다)
-- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md)에 쌓입니다.
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`입니다)
+- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md), [`book/devlog-05.md`](book/devlog-05.md)에 쌓입니다.
 
-### 게임 실행 (Ch.04-B부터 플레이 가능)
+### 게임 실행 (Ch.05-B부터 플레이 가능)
 
 빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
 
@@ -149,17 +171,24 @@ dark-story-rpg/
 | 자동으로 사냥 | `[자동 사냥 ON]` 상태로 둔다 (기본 ON) — 자동 공격 타이밍(1.3초)마다 **HP 45% 이하 `치유의 숨결` → `화염 베기` → `강타`** 우선순위로 스킬을 쓰고, 셋 다 안 되면 기본 공격 |
 | 직접 때리기 | 전투 창을 탭 (0.28초 연타 제한) |
 | 마수 포획 (수동) | 몬스터 HP를 **35% 이하**로 만든 뒤 금빛 `[포획 시도]` — 가방의 **포획 그물** 우선 차감, 없으면 골드(일반 60 G / ★보스 150 G). 중복이면 조각 +2(★보스 +4), 실패 시 50% 환급 + 3초 쿨타임 |
+| 포획 버튼 상태 색 | 활성 `.is-ready` 금빛+`#16120b` · 수동 대기 `.is-wait` 호박색+`#ffe6a8` · 쿨타임 `.is-cooling` 보라+`#e6dcff` · 잠김 `.is-locked` 회색+`#d8d2e6` (모두 대비 4.5:1 이상) |
 | 마수 포획 (자동) | 자동 사냥 중 HP **35% 이하**이고 가방에 **포획 그물**이 있으면 클릭 없이 **그물 1개 차감 후** 자동 판정(실패 시 기존 규칙대로 50% 보전 + 3초 쿨타임). **그물이 0개면 자동 포획을 건너뛰고 골드는 절대 차감하지 않는다** — 버튼은 `35% 이하 가능`으로 수동 클릭 대기 |
+| 전투 로그 | 최근 3묶음이 늘 보인다(높이 54px 고정 · 연속 같은 로그는 `×N` 배지로 묶음). **로그 창을 탭하면 전체 전투 기록 시트**가 열려 최근 30줄을 스크롤로 보고, 맨 아래 고정이면 새 기록을 따라가고 위로 올리면 `새 기록` 배지만 뜬다 |
 | 동료 참전 | `[동료]` 탭에서 편성(최대 2마리) — 전투 창 기사 옆에 서서 역할별 주기(공격형 2.6초 · 속도형 3.3초)로 스스로 공격 |
 | 동료 강화 | `[동료]` 탭 카드의 `강화` — 조각 `level×3` + 골드 `level×80`이 모이면 승급 (공격형은 공격력↑, 속도형은 주기 단축+치명↑) |
 | 스킬 사용 | 하단 `강타`·`화염 베기`·`치유의 숨결` (쿨타임 중에는 남은 초만 정중앙에 표시) |
 | 지역·층 이동 | 최하단 `사냥` 탭에서 `이 지역으로 이동` — `운디네 해안 - 2층`은 **권장 Lv.5**(미만이면 카드에 경고 배지, 진입 로그·토스트에 `권장 Lv.5`). 이동하면 전투 대상·로그·팝업·포획 상태·타일 배경이 새 층으로 한 번에 바뀐다 |
 | 가방·동료·장비·설정 | 최하단 5개 탭 |
+| 이펙트 밀도 | `[설정]` 탭의 **이펙트 밀도: 기본 / 간소화** — 간소화는 불티·치유 파티클(12→3 · 10→3)·강타 링(2→1)·화면 흔들림을 줄이고 팝업 수명을 680ms로 짧게 한다 (`fxDensity` 저장) |
+| 세이브 백업·복원 | `[설정]` 탭 — `JSON 내보내기` → `복사`(클립보드 → execCommand → 직접 복사 폴백) 또는 `파일로 저장`(dark-story-save-YYYYMMDD-HHmm.json) → 붙여넣기 또는 `파일 선택` → `불러오기`. 깨진 JSON·잘못된 타입은 기존 세이브를 건드리지 않고 오류만 알린다 |
+| 초기화 | `[설정]` 탭 `초기화` → 앱 안 **2단계 확인 모달**(경고 → `되돌릴 수 없다는 것을 확인했습니다` 체크 → `모두 지우기` 활성). 취소·배경 탭·Esc는 아무것도 지우지 않는다 (`window.confirm` 미사용) |
 
 ### 저장
 
 - 모든 진행 데이터는 브라우저 `localStorage`의 **`dark_story_rpg_save_v1`** 키에 자동 저장됩니다.
-- 현재 지역(`region`)과 함께 **층 정보(`currentFloor`, 1층 클레이 숲 / 2층 운디네 해안)** 와 자동 사냥 옵션(`auto`, 기본값 ON)도 저장됩니다. 옛 Ch.01~04-A 세이브(`region`·`currentFloor`·`auto`가 없거나 어긋난 저장)는 불러올 때 지역 ID를 기준으로 층과 자동 옵션 기본값을 자동으로 맞춥니다.
+- 현재 지역(`region`)과 함께 **층 정보(`currentFloor`, 1층 클레이 숲 / 2층 운디네 해안)** 와 자동 사냥 옵션(`auto`, 기본값 ON), **이펙트 밀도(`fxDensity`, `full`/`lite` 기본 `full`)** 도 저장됩니다. 옛 Ch.01~04-A 세이브(`region`·`currentFloor`·`auto`가 없거나 어긋난 저장, `fxDensity` 없음)는 불러올 때 지역 ID를 기준으로 층과 자동 옵션 기본값, 이펙트 밀도를 자동으로 맞춥니다.
 - 보유 동료(`companions`: `level`·`shards`·`role`·`baseIntervalMs`)와 파티 편성(`party`, 최대 2마리)도 함께 저장되어 새로고침 후에도 전투 화면과 성장 카드에 그대로 복원됩니다. 옛 Ch.01~03 세이브(`lv`만 있는 동료)는 불러올 때 자동으로 새 구조로 보정됩니다.
-- 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·수동 저장 시 즉시, 그 외에는 5초마다 저장됩니다.
-- 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않습니다.
+- 최근 전투 로그(`log`)는 최대 30줄까지 저장됩니다(전투 창에는 최근 3묶음만 표시).
+- **세이브 JSON 검증·정규화**는 `validateSaveData()` → `normalizeSaveData()` → `applyState()` 한 곳으로 모여 있어, 페이지를 열 때(`localStorage`)와 `[설정]` 탭의 **불러오기**(붙여넣기·파일)가 같은 규칙을 씁니다. 잘못된 타입·깨진 JSON은 이유를 알려 주고 기존 세이브를 바꾸지 않습니다.
+- 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·이펙트 밀도 변경·수동 저장·세이브 불러오기 시 즉시, 그 외에는 5초마다 저장됩니다.
+- 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않으므로, 옮기려면 `[설정]` 탭의 **JSON 내보내기 → 복사/파일로 저장**으로 옮긴 뒤 다른 기기에서 **불러오기**를 사용하세요.
