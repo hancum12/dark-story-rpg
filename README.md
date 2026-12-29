@@ -42,6 +42,20 @@
 
 <sub>▲ Ch.05-B `[설정]` 탭 — **세이브 JSON 백업·복원**(내보내기·파일로 저장·복사·붙여넣기/파일 불러오기, 360×780)와 **초기화 2단계 확인 모달**(경고 → 확인 체크 → `모두 지우기`)</sub>
 
+![Ch.06 설정 탭 — 세이브 요약 카드와 백업·복원 열기](assets/ch06-settings-summary.png)
+
+<sub>▲ Ch.06 `[설정]` 탭 단순화 — **세이브 요약 카드**(Lv.5 · 310 G · 동료 2마리 · 현재 층 `운디네 해안 - 2층` · 최종 저장 11:42:00 · 최종 백업 11:48) + **`백업·복원 열기`** 버튼 하나만 남겼다 (360×780)</sub>
+
+| Ch.06 바텀시트 — 내보내기 | Ch.06 바텀시트 — 불러오기(복원) 미리보기 |
+|---|---|
+| ![Ch.06 내보내기 탭](assets/ch06-sheet-export.png) | ![Ch.06 불러오기 미리보기](assets/ch06-sheet-import-preview.png) |
+
+<sub>▲ 왼쪽: **내보내기 탭** — 현재 세이브 메타 · 읽기 전용 JSON 뷰어(높이 300px 제한 스크롤) · `복사`(클립보드 → execCommand → 직접 복사 폴백) · `파일로 저장`(`dark-story-save-YYYYMMDD-HHmm.json`) · 오른쪽: **불러오기(복원) 탭** — 구버전 JSON 입력 시 실시간 검증(`유효한 세이브 JSON`), 요약 미리보기(Lv.7 · 123 G · 1마리 · 클레이 숲 - 1층), **`구버전 보정 5항목`** 배지와 보정 목록, `복원 적용` 활성 (360×780)</sub>
+
+![Ch.06 무효 JSON — 원인 한 줄과 복원 적용 비활성](assets/ch06-sheet-import-error.png)
+
+<sub>▲ Ch.06 무효 JSON `{"level": "abc", "gold": 999}` 입력 시 — 원인 한 줄 `숫자여야 할 항목(level)의 타입이 올바르지 않습니다`(빨강) · 미리보기 숨김 · **`복원 적용` 비활성**(회색) (360×780)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -116,7 +130,11 @@ dark-story-rpg/
     ├── ch05b-capture-ready.png / ch05b-capture-wait.png / ch05b-capture-locked.png / ch05b-capture-cooling.png
     ├── ch05b-settings-save-preview.png / ch05b-settings-import-preview.png / ch05b-settings-fx-preview.png
     ├── ch05b-reset-modal-preview.png  5장-B 초기화 2단계 확인 모달
-    └── ch05b-log-sheet-preview.png    5장-B 전체 전투 기록 시트
+    ├── ch05b-log-sheet-preview.png    5장-B 전체 전투 기록 시트
+    ├── ch06-settings-summary.png      6장 [설정] 탭 — 세이브 요약 카드 + 백업·복원 열기(360×780)
+    ├── ch06-sheet-export.png          6장 바텀시트 내보내기 탭 — JSON 뷰어·복사·파일로 저장
+    ├── ch06-sheet-import-preview.png  6장 바텀시트 불러오기 탭 — 구버전 JSON 미리보기 + 복원 적용 활성
+    └── ch06-sheet-import-error.png    6장 바텀시트 불러오기 탭 — 무효 JSON 원인 한 줄 + 복원 적용 비활성
 ```
 
 ### 저장소 운영 규칙
@@ -142,15 +160,16 @@ dark-story-rpg/
 | **Ch.04-A** | 4장-A — 동료 성장·포획 비용 (`normalizeCompanion`·역할 `atk/spd`·승급 `조각 level×3`+`골드 level×80`·포획 35%·포획 그물 우선 차감·일반 60 G/★보스 150 G·중복 조각 +2/+4·실패 50% 환급·3초 쿨타임·`[동료]` 성장 카드) | ✅ 완료 | [chapter-04.md](book/chapter-04.md) | [devlog-04.md](book/devlog-04.md) |
 | **Ch.04-B** | 4장-B — 자동 사냥 그물 포획 가드레일(그물 0개면 골드 차감 0 · 수동 클릭 대기)·스킬 우선순위(HP≤45% 치유의 숨결 → 화염 베기 → 강타)·운디네 해안 - 2층 연결과 대상 동기화(이름·스프라이트·HP 바·로그·팝업·포획 상태·타일 배경·타이머 초기화·`currentFloor`/`auto` 세이브 정규화) | ✅ 완료 | [chapter-04.md](book/chapter-04.md) `4.13`절 | [devlog-04.md](book/devlog-04.md) `[Ch.04-B]` |
 | **Ch.05-B** | 5장-B — 모바일 UX & 세이브 안전화: 포획 시도 버튼 상태별 클래스(`is-ready`·`is-wait`·`is-cooling`·`is-locked`)·WCAG AA 대비 고정(선행 픽스 `7eed97e`)·전투 로그 3줄 고정+연속 중복 `×N` 묶음+전체 기록 시트(pinned 스크롤·`새 기록` 배지)·데미지 팝업/이펙트 좌표 클램프(이름표 회피)·이펙트 밀도 옵션(기본/간소화 `fxDensity`)·세이브 JSON 백업/복원(내보내기·복사 폴백·파일 저장·불러오기 검증/정규화)·초기화 2단계 확인 모달(`window.confirm` 미사용) | ✅ 완료 | [chapter-05.md](book/chapter-05.md) | [devlog-05.md](book/devlog-05.md) |
+| **Ch.06** | 6장 — 세이브 백업·복원 바텀시트 분리: `[설정]` 탭 단순화(세이브 요약 카드 + `백업·복원 열기` 버튼만, 인라인 JSON textarea 제거)·`#saveSheet` 바텀시트(내보내기 탭 JSON 뷰어·복사 3단 폴백·파일 저장·최종 백업 시각 `dark_story_rpg_last_backup_v1` / 불러오기(복원) 탭 붙여넣기·파일 선택·**실시간 스키마 검증**·요약 미리보기·**구버전 보정 배지**·안전장치 `disabled`+이중 가드)·닫기 경로 일관성(닫기 버튼·백드롭·`ESC`·모바일 뒤로가기 `popstate`) | ✅ 완료 | [chapter-06.md](book/chapter-06.md) | [devlog-06.md](book/devlog-06.md) |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`입니다)
-- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md), [`book/devlog-05.md`](book/devlog-05.md)에 쌓입니다.
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) → [`book/chapter-06.md`](book/chapter-06.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`, 6장은 `chapter-06.md`입니다)
+- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md), [`book/devlog-05.md`](book/devlog-05.md), [`book/devlog-06.md`](book/devlog-06.md)에 쌓입니다.
 
-### 게임 실행 (Ch.05-B부터 플레이 가능)
+### 게임 실행 (Ch.06부터 플레이 가능)
 
 빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
 
@@ -180,7 +199,8 @@ dark-story-rpg/
 | 지역·층 이동 | 최하단 `사냥` 탭에서 `이 지역으로 이동` — `운디네 해안 - 2층`은 **권장 Lv.5**(미만이면 카드에 경고 배지, 진입 로그·토스트에 `권장 Lv.5`). 이동하면 전투 대상·로그·팝업·포획 상태·타일 배경이 새 층으로 한 번에 바뀐다 |
 | 가방·동료·장비·설정 | 최하단 5개 탭 |
 | 이펙트 밀도 | `[설정]` 탭의 **이펙트 밀도: 기본 / 간소화** — 간소화는 불티·치유 파티클(12→3 · 10→3)·강타 링(2→1)·화면 흔들림을 줄이고 팝업 수명을 680ms로 짧게 한다 (`fxDensity` 저장) |
-| 세이브 백업·복원 | `[설정]` 탭 — `JSON 내보내기` → `복사`(클립보드 → execCommand → 직접 복사 폴백) 또는 `파일로 저장`(dark-story-save-YYYYMMDD-HHmm.json) → 붙여넣기 또는 `파일 선택` → `불러오기`. 깨진 JSON·잘못된 타입은 기존 세이브를 건드리지 않고 오류만 알린다 |
+| 세이브 백업·복원 | `[설정]` 탭의 **세이브 요약 카드**(Lv.·현재 층·골드·동료 수·최종 저장/백업 시각) + **`백업·복원 열기`** → 바텀시트에서 **내보내기 탭**(전체 JSON 뷰어 · `복사`(클립보드 → execCommand → 직접 복사 폴백) · `파일로 저장`(dark-story-save-YYYYMMDD-HHmm.json) · 성공 시 최종 백업 시각 기록) 또는 **불러오기(복원) 탭**(붙여넣기·`파일 선택` → **입력 즉시 검증** · 요약 미리보기 · 구버전 보정 배지 → 유효할 때만 `복원 적용` 활성). 깨진 JSON·잘못된 타입은 원인 한 줄만 띄우고 기존 세이브를 건드리지 않는다. 닫기는 닫기 버튼·백드롭·`ESC`·모바일 뒤로가기 |
+| 바텀시트 닫기 | 닫기 버튼 · 백드롭(바깥) 클릭 · `ESC` · 모바일 뒤로가기(`popstate`) — 모두 시트만 닫고 게임 상태는 그대론다. 시트가 열려 있으면 `Space` 공격은 막힌다 |
 | 초기화 | `[설정]` 탭 `초기화` → 앱 안 **2단계 확인 모달**(경고 → `되돌릴 수 없다는 것을 확인했습니다` 체크 → `모두 지우기` 활성). 취소·배경 탭·Esc는 아무것도 지우지 않는다 (`window.confirm` 미사용) |
 
 ### 저장
@@ -189,6 +209,7 @@ dark-story-rpg/
 - 현재 지역(`region`)과 함께 **층 정보(`currentFloor`, 1층 클레이 숲 / 2층 운디네 해안)** 와 자동 사냥 옵션(`auto`, 기본값 ON), **이펙트 밀도(`fxDensity`, `full`/`lite` 기본 `full`)** 도 저장됩니다. 옛 Ch.01~04-A 세이브(`region`·`currentFloor`·`auto`가 없거나 어긋난 저장, `fxDensity` 없음)는 불러올 때 지역 ID를 기준으로 층과 자동 옵션 기본값, 이펙트 밀도를 자동으로 맞춥니다.
 - 보유 동료(`companions`: `level`·`shards`·`role`·`baseIntervalMs`)와 파티 편성(`party`, 최대 2마리)도 함께 저장되어 새로고침 후에도 전투 화면과 성장 카드에 그대로 복원됩니다. 옛 Ch.01~03 세이브(`lv`만 있는 동료)는 불러올 때 자동으로 새 구조로 보정됩니다.
 - 최근 전투 로그(`log`)는 최대 30줄까지 저장됩니다(전투 창에는 최근 3묶음만 표시).
-- **세이브 JSON 검증·정규화**는 `validateSaveData()` → `normalizeSaveData()` → `applyState()` 한 곳으로 모여 있어, 페이지를 열 때(`localStorage`)와 `[설정]` 탭의 **불러오기**(붙여넣기·파일)가 같은 규칙을 씁니다. 잘못된 타입·깨진 JSON은 이유를 알려 주고 기존 세이브를 바꾸지 않습니다.
+- **세이브 JSON 검증·정규화**는 `validateSaveData()` → `normalizeSaveData()` → `applyState()` 한 곳으로 모여 있어, 페이지를 열 때(`localStorage`)와 바텀시트의 **불러오기(복원)**(붙여넣기·파일)가 같은 규칙을 씁니다. 불러오기 탭에서는 입력하는 즉시 같은 검사를 돌려 **미리보기·보정 항목·`복원 적용` 버튼 상태**만 바꾸고, 실제 적용은 `importSaveJson()`이 다시 검증(이중 가드)한 뒤에만 일어납니다. 잘못된 타입·깨진 JSON은 이유를 알려 주고 기존 세이브를 바꾸지 않습니다.
+- **최종 백업 시각**은 세이브 JSON과 별개인 `localStorage` 키 **`dark_story_rpg_last_backup_v1`**에 저장합니다(복사·파일 저장에 성공했을 때만 갱신). 세이브 스키마(16키)는 5장과 동일합니다.
 - 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·이펙트 밀도 변경·수동 저장·세이브 불러오기 시 즉시, 그 외에는 5초마다 저장됩니다.
-- 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않으므로, 옮기려면 `[설정]` 탭의 **JSON 내보내기 → 복사/파일로 저장**으로 옮긴 뒤 다른 기기에서 **불러오기**를 사용하세요.
+- 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않으므로, 옮기려면 `[설정]` 탭의 **`백업·복원 열기` → 내보내기 탭 → 복사/파일로 저장**으로 옮긴 뒤 다른 기기에서 **불러오기(복원) 탭 → 붙여넣기/파일 선택 → 복원 적용**을 사용하세요.
