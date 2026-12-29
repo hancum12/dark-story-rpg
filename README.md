@@ -64,6 +64,12 @@
 
 <sub>▲ Ch.07-A `운디네 해안 - 2층` — 속쌍 숲 늑대 Lv.6의 **`⚡27!`** 시안~금색 치명타 팝업 + **`[동료⚡] 숲 늑대(Lv.6)가 27 데미지! [치명타]`** 전용 로그(일반 동료 민트 `3` · 기사 치명타 금색 `98!` 와 구분) (360×780)</sub>
 
+| Ch.07-B 효과음(SFX) 켜짐 (기본) | Ch.07-B 효과음(SFX) 꺼짐 |
+|---|---|
+| ![Ch.07-B [설정] 효과음 켜짐](assets/ch07b-settings-sound.png) | ![Ch.07-B [설정] 효과음 꺼짐](assets/ch07b-settings-sound-off.png) |
+
+<sub>▲ Ch.07-B `[설정]` 탭 — 수동 저장·초기화 바로 아래 **효과음(SFX) 토글 한 줄**(높이 28px · `role=switch`). 왼쪽: 기본 **`● 켜짐`**(금빛) · 오른쪽: 탭 한 번으로 **`● 꺼짐`** + 토스트 `효과음: 꺼짐`, 마스터 GainNode 가 즉시 `0` 이 되어 재생 중인 꼬리음까지 끊긴다 (360×780)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -127,6 +133,7 @@ dark-story-rpg/
 │   ├── index.html     화면 뼈대 (상단 바 / 전투 창 / 상태 바 / 탭)
 │   ├── style.css      다크 판타지 도트 스타일, 4단 고정 레이아웃
 │   ├── data.js        스킬·아이템·몬스터·지역·도트 스프라이트 데이터
+│   ├── sound.js       Web Audio 효과음 엔진(외부 음원 없이 합성 · 이벤트 7종 · 쿨다운 · 마스터 Gain 음소거)
 │   └── game.js        전투 루프·포획·가방·localStorage 저장
 └── assets/        ← 캡처 이미지와 도트 리소스
     ├── ch01-mobile-preview.png   1장 모바일 화면 캡처
@@ -144,7 +151,9 @@ dark-story-rpg/
     ├── ch06-sheet-import-preview.png  6장 바텀시트 불러오기 탭 — 구버전 JSON 미리보기 + 복원 적용 활성
     ├── ch06-sheet-import-error.png    6장 바텀시트 불러오기 탭 — 무효 JSON 원인 한 줄 + 복원 적용 비활성
     ├── ch07a-companion-synergy.png    7장-A [동료] 탭 — 균형 시너지 배지 한 줄 + 시너지 반영 카드 2장(360×780)
-    └── ch07a-spd-crit-battle.png      7장-A 운디네 해안 - 2층 — 속도형 동료 치명타 팝업 ⚡27! · [동료⚡] 로그
+    ├── ch07a-spd-crit-battle.png      7장-A 운디네 해안 - 2층 — 속도형 동료 치명타 팝업 ⚡27! · [동료⚡] 로그
+    ├── ch07b-settings-sound.png       7장-B [설정] 탭 — 효과음(SFX) 토글 한 줄 "● 켜짐"(기본, 360×780)
+    └── ch07b-settings-sound-off.png   7장-B [설정] 탭 — 토글 클릭 직후 "● 꺼짐" + 토스트 "효과음: 꺼짐"
 ```
 
 ### 저장소 운영 규칙
@@ -172,15 +181,16 @@ dark-story-rpg/
 | **Ch.05-B** | 5장-B — 모바일 UX & 세이브 안전화: 포획 시도 버튼 상태별 클래스(`is-ready`·`is-wait`·`is-cooling`·`is-locked`)·WCAG AA 대비 고정(선행 픽스 `7eed97e`)·전투 로그 3줄 고정+연속 중복 `×N` 묶음+전체 기록 시트(pinned 스크롤·`새 기록` 배지)·데미지 팝업/이펙트 좌표 클램프(이름표 회피)·이펙트 밀도 옵션(기본/간소화 `fxDensity`)·세이브 JSON 백업/복원(내보내기·복사 폴백·파일 저장·불러오기 검증/정규화)·초기화 2단계 확인 모달(`window.confirm` 미사용) | ✅ 완료 | [chapter-05.md](book/chapter-05.md) | [devlog-05.md](book/devlog-05.md) |
 | **Ch.06** | 6장 — 세이브 백업·복원 바텀시트 분리: `[설정]` 탭 단순화(세이브 요약 카드 + `백업·복원 열기` 버튼만, 인라인 JSON textarea 제거)·`#saveSheet` 바텀시트(내보내기 탭 JSON 뷰어·복사 3단 폴백·파일 저장·최종 백업 시각 `dark_story_rpg_last_backup_v1` / 불러오기(복원) 탭 붙여넣기·파일 선택·**실시간 스키마 검증**·요약 미리보기·**구버전 보정 배지**·안전장치 `disabled`+이중 가드)·닫기 경로 일관성(닫기 버튼·백드롭·`ESC`·모바일 뒤로가기 `popstate`) | ✅ 완료 | [chapter-06.md](book/chapter-06.md) | [devlog-06.md](book/devlog-06.md) |
 | **Ch.07-A** | 7장-A — 동료 시너지·속도형 체감 확장: **2인 조합 시너지**(순수 함수 `getPartySynergy`·`effectiveCompanionStats` — 공쌍 `atk+atk` ATK +15% / 속쌍 `spd+spd` 주기 -0.3s·치명 +10% / 균형 `atk+spd` ATK +8%·주기 -0.2s·치명 +6% / 0~1마리 없음, **시너지 계산 뒤에도 주기 하한 1.8s·치명 상한 40%**)·**속도형 치명타 체감**(전용 시안~금색 `⚡N!` 팝업 `.popup.comp.crit`·전용 로그 `[동료⚡]` `data-k="compcrit"`·스프라이트 번쩍임 `.critflash`·클램프·이름표 회피·`lite` 유지)·**`[동료]` 탭 헤더 시너지 배지 한 줄**(편성·해제 즉시 갱신)·전투·타이머·미리보기 일치·세이브 스키마 불변(17키, Ch.01~06 호환) | ✅ 완료 | [chapter-07.md](book/chapter-07.md) | [devlog-07.md](book/devlog-07.md) |
+| **Ch.07-B** | 7장-B — **Web Audio 효과음(SFX) + 음소거 토글**: 외부 MP3/WAV 없이 `game/sound.js` 순수 합성 엔진(`AudioContext`)·**이벤트 7종**(`hit`·`crit`·`capture_ok`·`capture_fail`·`level_up`·`heal`·`skill`)+이벤트별 **쿨다운**(hit 80ms·crit 120ms·capture_* 120ms·level_up 200ms·skill/heal 100ms)·마스터 `GainNode` 볼륨 0.45 와 페이드아웃·**첫 사용자 제스처에서 `ctx.resume()` 잠금 해제**(미초기화·suspended·미지원·음소거에서 예외 없이 조용히 스킵)·`[설정]` 탭 **효과음(SFX) 토글 한 줄**(`role=switch` · 기본 `soundMuted:false` 켜짐 · 즉시 `Gain 0` 과 `localStorage` 저장)·세이브 스키마 **18키**(`soundMuted` 추가 · Ch.01~07A 호환 · 불러오기 미리보기 보정 목록에 노이즈 없음) | ✅ 완료 | [chapter-07.md](book/chapter-07.md) `7.B`절 | [devlog-07.md](book/devlog-07.md) `[Ch.07-B]` |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) → [`book/chapter-06.md`](book/chapter-06.md) → [`book/chapter-07.md`](book/chapter-07.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`, 6장은 `chapter-06.md`, 7장-A는 `chapter-07.md`입니다)
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) → [`book/chapter-06.md`](book/chapter-06.md) → [`book/chapter-07.md`](book/chapter-07.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`, 6장은 `chapter-06.md`, 7장-A·7장-B는 `chapter-07.md`(7.B절)입니다)
 - **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md), [`book/devlog-05.md`](book/devlog-05.md), [`book/devlog-06.md`](book/devlog-06.md), [`book/devlog-07.md`](book/devlog-07.md)에 쌓입니다.
 
-### 게임 실행 (Ch.07-A부터 플레이 가능)
+### 게임 실행 (Ch.07-B부터 플레이 가능)
 
 빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
 
@@ -212,6 +222,7 @@ dark-story-rpg/
 | 지역·층 이동 | 최하단 `사냥` 탭에서 `이 지역으로 이동` — `운디네 해안 - 2층`은 **권장 Lv.5**(미만이면 카드에 경고 배지, 진입 로그·토스트에 `권장 Lv.5`). 이동하면 전투 대상·로그·팝업·포획 상태·타일 배경이 새 층으로 한 번에 바뀐다 |
 | 가방·동료·장비·설정 | 최하단 5개 탭 |
 | 이펙트 밀도 | `[설정]` 탭의 **이펙트 밀도: 기본 / 간소화** — 간소화는 불티·치유 파티클(12→3 · 10→3)·강타 링(2→1)·화면 흔들림을 줄이고 팝업 수명을 680ms로 짧게 한다 (`fxDensity` 저장) |
+| 효과음(SFX) | `[설정]` 탭의 **효과음(SFX)** 토글 한 줄 — 기본 **`켜짐`**(`soundMuted:false`). 첫 탭·클릭·키 입력에서 Web Audio 잠금이 풀리고(이후 자동 사냥 포함) **타격 `hit` · 치명타 `crit` · 포획 성공/실패 `capture_ok`/`capture_fail` · 레벨업 `level_up` · 치유 `heal` · 스킬 `skill`** 7종이 외부 음원 없이 합성으로 난다. 끄면 마스터 `GainNode.gain` 이 **즉시 0** 이 되어 재생 중인 꼬리음까지 끊기고, 그 상태에서는 모든 효과음 호출이 조용히 건너뛴다(전투·자동 사냥은 그대로 진행). |
 | 세이브 백업·복원 | `[설정]` 탭의 **세이브 요약 카드**(Lv.·현재 층·골드·동료 수·최종 저장/백업 시각) + **`백업·복원 열기`** → 바텀시트에서 **내보내기 탭**(전체 JSON 뷰어 · `복사`(클립보드 → execCommand → 직접 복사 폴백) · `파일로 저장`(dark-story-save-YYYYMMDD-HHmm.json) · 성공 시 최종 백업 시각 기록) 또는 **불러오기(복원) 탭**(붙여넣기·`파일 선택` → **입력 즉시 검증** · 요약 미리보기 · 구버전 보정 배지 → 유효할 때만 `복원 적용` 활성). 깨진 JSON·잘못된 타입은 원인 한 줄만 띄우고 기존 세이브를 건드리지 않는다. 닫기는 닫기 버튼·백드롭·`ESC`·모바일 뒤로가기 |
 | 바텀시트 닫기 | 닫기 버튼 · 백드롭(바깥) 클릭 · `ESC` · 모바일 뒤로가기(`popstate`) — 모두 시트만 닫고 게임 상태는 그대론다. 시트가 열려 있으면 `Space` 공격은 막힌다 |
 | 초기화 | `[설정]` 탭 `초기화` → 앱 안 **2단계 확인 모달**(경고 → `되돌릴 수 없다는 것을 확인했습니다` 체크 → `모두 지우기` 활성). 취소·배경 탭·Esc는 아무것도 지우지 않는다 (`window.confirm` 미사용) |
@@ -219,11 +230,11 @@ dark-story-rpg/
 ### 저장
 
 - 모든 진행 데이터는 브라우저 `localStorage`의 **`dark_story_rpg_save_v1`** 키에 자동 저장됩니다.
-- 현재 지역(`region`)과 함께 **층 정보(`currentFloor`, 1층 클레이 숲 / 2층 운디네 해안)** 와 자동 사냥 옵션(`auto`, 기본값 ON), **이펙트 밀도(`fxDensity`, `full`/`lite` 기본 `full`)** 도 저장됩니다. 옛 Ch.01~04-A 세이브(`region`·`currentFloor`·`auto`가 없거나 어긋난 저장, `fxDensity` 없음)는 불러올 때 지역 ID를 기준으로 층과 자동 옵션 기본값, 이펙트 밀도를 자동으로 맞춥니다.
+- 현재 지역(`region`)과 함께 **층 정보(`currentFloor`, 1층 클레이 숲 / 2층 운디네 해안)** 와 자동 사냥 옵션(`auto`, 기본값 ON), **이펙트 밀도(`fxDensity`, `full`/`lite` 기본 `full`)**, **효과음 음소거(`soundMuted`, 기본값 `false` = 켜짐)** 도 저장됩니다. 옛 Ch.01~04-A 세이브(`region`·`currentFloor`·`auto`가 없거나 어긋난 저장, `fxDensity` 없음)는 불러올 때 지역 ID를 기준으로 층과 자동 옵션 기본값, 이펙트 밀도를 자동으로 맞추고, `soundMuted` 가 없는 Ch.01~07A 세이브는 켜짐(`false`)으로 채웁니다(설정 기본값이라 불러오기 미리보기의 보정 목록에는 넣지 않습니다).
 - 보유 동료(`companions`: `level`·`shards`·`role`·`baseIntervalMs`)와 파티 편성(`party`, 최대 2마리)도 함께 저장되어 새로고침 후에도 전투 화면과 성장 카드에 그대로 복원됩니다. 옛 Ch.01~03 세이브(`lv`만 있는 동료)는 불러올 때 자동으로 새 구조로 보정됩니다.
 - 최근 전투 로그(`log`)는 최대 30줄까지 저장됩니다(전투 창에는 최근 3묶음만 표시).
 - **세이브 JSON 검증·정규화**는 `validateSaveData()` → `normalizeSaveData()` → `applyState()` 한 곳으로 모여 있어, 페이지를 열 때(`localStorage`)와 바텀시트의 **불러오기(복원)**(붙여넣기·파일)가 같은 규칙을 씁니다. 불러오기 탭에서는 입력하는 즉시 같은 검사를 돌려 **미리보기·보정 항목·`복원 적용` 버튼 상태**만 바꾸고, 실제 적용은 `importSaveJson()`이 다시 검증(이중 가드)한 뒤에만 일어납니다. 잘못된 타입·깨진 JSON은 이유를 알려 주고 기존 세이브를 바꾸지 않습니다.
-- **최종 백업 시각**은 세이브 JSON과 별개인 `localStorage` 키 **`dark_story_rpg_last_backup_v1`**에 저장합니다(복사·파일 저장에 성공했을 때만 갱신). 세이브 스키마(17키, `savedAt` 포함 — 6장 문서의 '16키'와 같은 키 집합)는 6장과 동일합니다.
+- **최종 백업 시각**은 세이브 JSON과 별개인 `localStorage` 키 **`dark_story_rpg_last_backup_v1`**에 저장합니다(복사·파일 저장에 성공했을 때만 갱신). 세이브 스키마는 **18키**(`savedAt`·`soundMuted` 포함 — Ch.07-A 의 17키에 `soundMuted` 한 키가 늘었다)입니다.
 - **동료 시너지**는 세이브에 저장하지 않고 `party`·`companions` 에서 불러올 때·바뀔 때마다 다시 계산합니다. 그래서 Ch.01~06 세이브를 불러와도, `#saveSheet` 로 복원해도, 초기화해도 시너지가 자동으로 맞게 켜집니다. (동료 치명타 로그의 `k` 는 로그 항목의 선택 항목이라 기존 세이브와 호환됩니다)
-- 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·이펙트 밀도 변경·수동 저장·세이브 불러오기 시 즉시, 그 외에는 5초마다 저장됩니다.
+- 전투 종료·레벨업·아이템 획득/장착/판매·포획·파티 변경·지역 변경·이펙트 밀도 변경·효과음 토글·수동 저장·세이브 불러오기 시 즉시, 그 외에는 5초마다 저장됩니다.
 - 저장 데이터는 **브라우저(기기)마다 따로**입니다. PC에서 하던 진행이 휴대폰으로 자동 이전되지는 않으므로, 옮기려면 `[설정]` 탭의 **`백업·복원 열기` → 내보내기 탭 → 복사/파일로 저장**으로 옮긴 뒤 다른 기기에서 **불러오기(복원) 탭 → 붙여넣기/파일 선택 → 복원 적용**을 사용하세요.
