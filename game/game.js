@@ -26,6 +26,22 @@
     try { return sound.play(name, opts); } catch (e) { return false; }
   }
 
+  /* Ch.08-A: 순수 계산 모듈(weakness.js · breakGauge.js · stancePolicy.js) — 로드되지 않아도 기본값으로 동작한다 */
+  var Weakness = window.DSWeakness || null;
+  var BreakGauge = window.DSBreakGauge || {
+    MAX_BREAK_NORMAL: 100, MAX_BREAK_ELITE: 160, BREAK_MS: 4000, BREAK_DAMAGE_AMP: 1.3,
+    maxBreakFor: function () { return 100; },
+    gainFor: function () { return 0; },
+    accumulate: function (g) { return { gauge: g, broke: false }; },
+    damageMultiplier: function () { return 1; },
+    advance: function (b, dt) { return Math.max(0, (b || 0) - (dt || 0)); },
+    percent: function () { return 0; }
+  };
+  var StancePolicy = window.DSStancePolicy || null;
+  function stanceOf() {
+    return StancePolicy ? StancePolicy.normalizeStance(S.tacticalStance) : 'balanced';
+  }
+
   var TICK = 100;                 // 게임 루프 간격(ms)
   var AUTO_INTERVAL = 1300;       // 자동 사냥 공격 간격
   var MP_REGEN = 1200;            // MP 1 회복 간격
@@ -97,6 +113,7 @@
       auto: true,
       fxDensity: 'full',     // Ch.05-B: 이펙트 밀도 — 'full'(기본) | 'lite'(간소화)
       soundMuted: false,     // Ch.07-B: 효과음(SFX) 음소거 — 기본값 false(켜짐)
+      tacticalStance: 'balanced',   // Ch.08-A: 자동 사냥 전술 스탠스 — 'balanced'(균형) | 'conserve'(보존) | 'aggressive'(공세)
       bag: [],
       equipped: { weapon: 'rusty_sword', armor: 'leather_vest' },
       companions: [],
@@ -337,7 +354,7 @@
   var SAVE_NUM_KEYS = ['v', 'level', 'exp', 'hp', 'mp', 'gold', 'currentFloor', 'savedAt'];
   var SAVE_ARR_KEYS = ['bag', 'companions', 'party', 'log'];
   var SAVE_OBJ_KEYS = ['equipped', 'stats'];
-  var SAVE_KNOWN_KEYS = SAVE_NUM_KEYS.concat(SAVE_ARR_KEYS, SAVE_OBJ_KEYS, ['region', 'auto', 'fxDensity', 'soundMuted']);
+  var SAVE_KNOWN_KEYS = SAVE_NUM_KEYS.concat(SAVE_ARR_KEYS, SAVE_OBJ_KEYS, ['region', 'auto', 'fxDensity', 'soundMuted', 'tacticalStance']);
 
   /* 들어온 JSON 이 세이브 모양인지 검증한다. 잘못된 타입이면 이유 문자열을, 괜잖으면 '' 를 돌려준다. */
   function validateSaveData(data) {
@@ -361,6 +378,7 @@
     if (data.auto !== undefined && typeof data.auto !== 'boolean') return '자동 사냥(auto) 항목의 타입이 올바르지 않습니다';
     if (data.fxDensity !== undefined && typeof data.fxDensity !== 'string') return '이펙트 밀도(fxDensity) 항목의 타입이 올바르지 않습니다';
     if (data.soundMuted !== undefined && typeof data.soundMuted !== 'boolean') return '효과음 설정(soundMuted) 항목의 타입이 올바르지 않습니다';
+    if (data.tacticalStance !== undefined && typeof data.tacticalStance !== 'string') return '전술 스탠스(tacticalStance) 항목의 타입이 올바르지 않습니다';
     return '';
   }
 
@@ -411,6 +429,8 @@
     d.fxDensity = FX_DENSITY_MODES.indexOf(d.fxDensity) >= 0 ? d.fxDensity : 'full';
     /* Ch.07-B: 효과음 음소거 정규화 — true 만 음소거, 없음·구버전(Ch.01~07A)·null 은 기본값 false(켜짐) */
     d.soundMuted = d.soundMuted === true;
+    /* Ch.08-A: 전술 스탠스 정규화 — 'balanced' | 'conserve' | 'aggressive', 없음·구버전(Ch.01~07B)·모르는 값은 기본 'balanced' */
+    d.tacticalStance = StancePolicy ? StancePolicy.normalizeStance(d.tacticalStance) : 'balanced';
     return { ok: true, state: d };
   }
 
@@ -422,6 +442,7 @@
     S.mp = clamp(Math.round(S.mp) || 0, 0, st.maxMp);
     if (S.hp <= 0) S.hp = Math.round(st.maxHp * 0.6);
     applySoundState();   /* Ch.07-B: 불러온 세이브의 soundMuted 를 마스터 Gain 에 즉시 반영 */
+    renderStance();      /* Ch.08-A: 불러온 세이브의 tacticalStance 를 세그먼트·요약에 즉시 반영 */
   }
 
   /* 상태를 통째로 갈아 끼운 뒤(불러오기 · 초기화) 전투 진행 중 임시값을 모두 비운다 */
@@ -458,7 +479,8 @@
     var id = weightedPick(region.spawn);
     var def = MONSTERS[id];
     var hp = Math.round(def.hp * (0.92 + Math.random() * 0.16));
-    RT.monster = { id: id, def: def, hp: hp, maxHp: hp };
+    /* Ch.08-A: 브레이크 게이지 상태 — 새 몬스터와 함께 0으로 초기화(보스/네임드 maxBreak 높음) */
+    RT.monster = { id: id, def: def, hp: hp, maxHp: hp, gauge: 0, maxBreak: BreakGauge.maxBreakFor(def), breakMs: 0 };
     RT.acc.mon = 0;
     RT.acc.player = 0;
     RT.acc.respawn = 0;
@@ -480,18 +502,87 @@
     var st = stats();
     RT.acc.player = 0;
     lunge('hero');
+    /* Ch.08-A: 기본 타격 = 물리 속성 — 약점/비약점 배율 × 브레이크 중 받는 피해 +30% */
+    var wk = resolveWeakness(Weakness ? Weakness.attributeForHit('basic') : 'physical', m);
+    var breaking = m.breakMs > 0;
     var crit = Math.random() < (CRIT_CHANCE + st.fx.crit);
-    var raw = st.atk * (0.9 + Math.random() * 0.22) * (crit ? CRIT_MULT : 1);
+    var raw = st.atk * (0.9 + Math.random() * 0.22) * (crit ? CRIT_MULT : 1) * wk.mult * breakDamageMult(m);
     var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
     sfx(crit ? 'crit' : 'hit');   /* Ch.07-B: 일반 타격 hit · 치명타는 crit(상승 피치) */
+    if (wk.weak || breaking) sfx('break_hit');   /* Ch.08-A: 약점·브레이크 타격 전용 훅 */
+    var suffix = weakSuffix(wk);
     if (crit) {
-      pushLog('[CRIT] ' + m.def.name + '에게 ' + dmg + ' 데미지!', 'crit');
+      pushLog('[CRIT] ' + m.def.name + '에게 ' + dmg + ' 데미지!' + suffix, logClassFor('crit', wk));
       battleShake();
-      damageMonster(dmg, 'crit', dmg + '!');
+      damageMonster(dmg, popupKindFor('crit', wk), dmg + '!');
     } else {
-      pushLog(m.def.name + '에게 ' + dmg + ' 데미지!');
-      damageMonster(dmg, 'normal', String(dmg));
+      pushLog(m.def.name + '에게 ' + dmg + ' 데미지!' + suffix, logClassFor('', wk));
+      damageMonster(dmg, popupKindFor('normal', wk), String(dmg));
     }
+    applyBreakOnHit(m, 'basic', wk.weak);
+  }
+
+  /* ---------------- Ch.08-A: 약점·브레이크 계산 헬퍼 (순수 모듈과 게임 로직 연결) ---------------- */
+  /* 공격 속성 × 현재 몬스터 → { mult, weak, verdict } */
+  function resolveWeakness(attribute, m) {
+    if (!Weakness || !m || !attribute) return { mult: 1, weak: false, verdict: 'neutral' };
+    var mult = Weakness.multiplier(attribute, m.id);
+    return { mult: mult, weak: mult > Weakness.NEUTRAL_MULT, verdict: Weakness.verdict(attribute, m.id) };
+  }
+  /* 로그 꼬리표 — 약점은 ' [약점]', 비약점은 ' [비약점]', 일반은 '' */
+  function weakSuffix(wk) {
+    if (wk.weak) return ' [약점]';
+    if (wk.verdict === 'resist') return ' [비약점]';
+    return '';
+  }
+  /* 데미지 팝업 종류 — 기본 종류에 약점/비약점 클래스를 덧붙인다 (예: 'crit weak', 'comp weak', 'weak', 'resist') */
+  function popupKindFor(base, wk) {
+    var b = base === 'normal' ? 'normal' : base;
+    if (wk.weak) return b === 'normal' ? 'weak' : (b + ' weak');
+    if (wk.verdict === 'resist') return b === 'normal' ? 'resist' : (b + ' resist');
+    return b;
+  }
+  /* 로그 색 class — 약점('weak') · 비약점('resist')은 전용 색, 일반은 기본 */
+  function logClassFor(base, wk) {
+    var cls = base || '';
+    if (wk.weak) return (cls + ' weak').trim();
+    if (wk.verdict === 'resist') return (cls + ' resist').trim();
+    return cls;
+  }
+  /* 브레이크 중 받는 피해 배율 (4초간 +30%, 그 외 1.0) */
+  function breakDamageMult(m) {
+    if (!m) return 1;
+    return BreakGauge.damageMultiplier(m.breakMs || 0);
+  }
+  /* 타격 적중 → 브레이크 게이지 누적. 100% 도달 시 triggerBreak(). 몬스터가 쓰러졌거나 이미 브레이크 중이면 누적하지 않는다 */
+  function applyBreakOnHit(m, kind, weak) {
+    if (!m || RT.monster !== m) return;
+    if (m.breakMs > 0) return;
+    var gain = BreakGauge.gainFor(kind, weak);
+    if (gain <= 0) return;
+    var res = BreakGauge.accumulate(m.gauge, gain, m.maxBreak);
+    m.gauge = res.gauge;
+    if (res.broke) triggerBreak(m);
+  }
+  /* 브레이크 발동 — 4초간 받는 피해 +30% · 적 반격 주기 정지 · 전용 팝업/로그/SFX */
+  function triggerBreak(m) {
+    m.gauge = m.maxBreak;
+    m.breakMs = BreakGauge.BREAK_MS;
+    RT.acc.mon = 0;   /* 반격 타이머를 비우고 브레이크 동안 멈춘다(지연) */
+    sfx('break_stun');   /* Ch.08-A: 브레이크 발동 전용 훅(쿨다운 200ms) */
+    battleShake();
+    pushLog('[브레이크] ' + m.def.name + ' BREAK! 4초간 받는 피해 +30%', 'break');
+    popup('mon', 'BREAK!', 'break');
+    renderBars();
+  }
+  /* 브레이크 종료 — 게이지 초기화·해제 */
+  function endBreak(m) {
+    if (!m) return;
+    m.breakMs = 0;
+    m.gauge = 0;
+    RT.acc.mon = 0;
+    pushLog(m.def.name + ' 브레이크 해제 — 게이지 초기화', 'warn');
+    renderBars();
   }
 
   function damageMonster(dmg, kind, text, quietLog) {
@@ -579,19 +670,26 @@
     if (!m || RT.dead) return;
     var eff = effectiveCompanionStats(c, syn || synergyForState());
     allyLunge(c.uid);
+    /* Ch.08-A: 동료 공격 속성 = 그 몬스터의 속성(슬라임=수 · 독버섯=대지 · 숲 늑대=물리 …) */
+    var wk = resolveWeakness(Weakness ? Weakness.companionAttribute(c.monsterId) : 'physical', m);
+    var breaking = m.breakMs > 0;
     var crit = Math.random() < eff.critChance;
-    var dmg = Math.max(1, Math.round(eff.atk * (0.85 + Math.random() * 0.3) * (crit ? CRIT_MULT : 1) - m.def.def * 0.5));
+    var dmg = Math.max(1, Math.round(eff.atk * (0.85 + Math.random() * 0.3) * (crit ? CRIT_MULT : 1) * wk.mult * breakDamageMult(m) - m.def.def * 0.5));
     var tag = c.name + '(Lv.' + c.level + ')' + subjectParticle(c.name);
+    var suffix = weakSuffix(wk);
     if (crit) {
       sfx('crit');   /* Ch.07-B: 동료 치명타도 crit 소리(쿨다운 120ms 가 연속 타격을 묶는다) */
+      if (wk.weak || breaking) sfx('break_hit');
       allyCritFlash(c.uid);
-      pushLog('[동료⚡] ' + tag + ' ' + dmg + ' 데미지! [치명타]', 'crit', 'compcrit');
-      damageMonster(dmg, 'comp crit', '⚡' + dmg + '!', true);
+      pushLog('[동료⚡] ' + tag + ' ' + dmg + ' 데미지! [치명타]' + suffix, 'crit', 'compcrit');
+      damageMonster(dmg, wk.weak ? 'comp crit weak' : 'comp crit', '⚡' + dmg + '!', true);
     } else {
       sfx('hit');
-      pushLog('[동료] ' + tag + ' ' + dmg + ' 데미지!', 'comp');
-      damageMonster(dmg, 'comp', String(dmg), true);
+      if (wk.weak || breaking) sfx('break_hit');
+      pushLog('[동료] ' + tag + ' ' + dmg + ' 데미지!' + suffix, wk.weak ? 'comp weak' : (wk.verdict === 'resist' ? 'comp resist' : 'comp'));
+      damageMonster(dmg, wk.weak ? 'comp weak' : (wk.verdict === 'resist' ? 'comp resist' : 'comp'), String(dmg), true);
     }
+    applyBreakOnHit(m, 'companion', wk.weak);
   }
 
   /* 받침 유무에 따라 '이' 또는 '가'를 돌려준다 — 슬라임이 / 늑대가 */
@@ -686,7 +784,7 @@
     var cooling = RT.captureCd > 0;
     var ready = inRange && !cooling;
     /* Ch.04-B: 자동 사냥 중 그물이 없으면 자동 포획을 건너뛰고, 버튼은 "35% 이하 가능" 안내로 수동 클릭을 기다린다 */
-    var autoWaitNoNet = ready && S.auto && captureItemQty() <= 0;
+    var autoWaitNoNet = ready && S.auto && (captureItemQty() <= 0 || !stanceAutoCapture());
     /* Ch.05-B: 버튼 상태를 클래스로 명시한다 — 활성(is-ready) · 수동 대기(is-wait) · 쿨타임(is-cooling) · 잠김(is-locked).
        글자색·배경·테두리 대비는 style.css 의 --cap-* 변수로 상태별로 고정한다(상태 전환 순간에도 흐려지지 않게 color 트랜지션 제거). */
     var capState = (inRange && cooling) ? 'cooling' : (ready && !autoWaitNoNet) ? 'ready' : (autoWaitNoNet ? 'wait' : 'locked');
@@ -831,21 +929,27 @@
       var m = RT.monster;
       RT.engaged = true;   // Ch.03: 공격 스킬을 쓰면 동료들도 함께 달려든다
       lunge('hero');
+      /* Ch.08-A: 스킬 속성(강타=물리 · 화염 베기=화염) × 약점 배율 × 브레이크 피해 +30% */
+      var wk = resolveWeakness(Weakness ? Weakness.attributeForHit(sk.id) : 'physical', m);
+      var breaking = m.breakMs > 0;
       var crit = Math.random() < (CRIT_CHANCE + st.fx.crit);
       var mult = sk.mult * (sk.id === 'flame' ? (1 + st.fx.fire) : 1);
-      var raw = st.atk * mult * (0.92 + Math.random() * 0.18) * (crit ? CRIT_MULT : 1);
+      var raw = st.atk * mult * (0.92 + Math.random() * 0.18) * (crit ? CRIT_MULT : 1) * wk.mult * breakDamageMult(m);
       var dmg = Math.max(1, Math.round(raw - m.def.def * 0.5));
       skillFx(sk.id, 'mon');
       sfx('skill', { variant: sk.id === 'flame' ? 'flame' : 'strike' });   /* Ch.07-B: 화염 베기·강타 차별화된 스킬 타격음 */
+      if (wk.weak || breaking) sfx('break_hit');   /* Ch.08-A: 약점·브레이크 타격 전용 훅 */
       battleShake();
+      var suffix = weakSuffix(wk);
       if (crit) {
         sfx('crit');   /* 치명타 강조 — skill(100ms)과 별도 쿨다운이라 겹쳐도 서로 막지 않는다 */
-        pushLog('[CRIT] ' + sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!', 'crit');
-        damageMonster(dmg, 'crit', dmg + '!');
+        pushLog('[CRIT] ' + sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!' + suffix, logClassFor('crit', wk));
+        damageMonster(dmg, popupKindFor('crit', wk), dmg + '!');
       } else {
-        pushLog(sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!');
-        damageMonster(dmg, 'normal', String(dmg));
+        pushLog(sk.name + '! ' + m.def.name + '에게 ' + dmg + ' 데미지!' + suffix, logClassFor('', wk));
+        damageMonster(dmg, popupKindFor('normal', wk), String(dmg));
       }
+      applyBreakOnHit(m, sk.id, wk.weak);   /* Ch.08-A: 강타·화염 베기 추가 브레이크 수치 누적 */
     }
     renderVitals();
     updateSkills();
@@ -863,34 +967,43 @@
     return true;
   }
 
-  /* 자동 공격 타이밍(AUTO_INTERVAL)마다 호출 — 우선순위
-     ① 기사 HP 45% 이하 + 치유의 숨결 준비 → 치유의 숨결(최우선)
-     ② 화염 베기  ③ 강타  (모두 MP·쿨타임 준비 시)  → 다 없으면 기본 공격
+  /* 자동 공격 타이밍(AUTO_INTERVAL)마다 호출 — Ch.08-A: 전술 스탠스 정책(StancePolicy)에 따라 행동을 고른다.
+     · 균형(기본 · Ch.04-B 그대로): HP 45% 이하 치유 → 화염 베기 → 강타 → 기본 공격
+     · 보존: HP 55% 이하 치유 선제 → 강타 위주(일반 몹은 화염 베기 아낌) → 기본 공격
+     · 공세: HP 30% 이하 치유 → 약점 화염이면 화염 베기 · 아니면 강타 먼저 → 기본 공격
      ※ useSkill()을 그대로 호출하므로 이펙트·셰이크·치명타(15%·1.6배)·쿨타임 표시가 기존 그대로 연동된다. */
   function autoAttack() {
     if (RT.dead) return;
     var st = stats();
     var hpRatio = S.hp / st.maxHp;
-    if (hpRatio <= AUTO_HEAL_LINE && skillReady('heal', st)) {
-      RT.acc.player = 0;
-      useSkill('heal');
-      return;
+    var m = RT.monster;
+    var decision;
+    if (StancePolicy) {
+      decision = StancePolicy.decideAutoAction({
+        stance: S.tacticalStance,
+        hpRatio: hpRatio,
+        elite: !!(m && m.def && m.def.elite),
+        weakFlame: !!(m && Weakness && Weakness.isWeak(Weakness.attributeForHit('flame'), m.id)),
+        ready: { heal: skillReady('heal', st), flame: skillReady('flame', st), strike: skillReady('strike', st) }
+      });
+    } else {
+      decision = { action: 'basic' };
+      if (hpRatio <= AUTO_HEAL_LINE && skillReady('heal', st)) decision.action = 'heal';
+      else if (skillReady('flame', st)) decision.action = 'flame';
+      else if (skillReady('strike', st)) decision.action = 'strike';
     }
-    if (skillReady('flame', st)) {
+    var action = decision.action;
+    if (action === 'heal' || action === 'flame' || action === 'strike') {
       RT.acc.player = 0;
-      useSkill('flame');
-      return;
-    }
-    if (skillReady('strike', st)) {
-      RT.acc.player = 0;
-      useSkill('strike');
+      useSkill(action);
       return;
     }
     basicAttack();   /* 통과하면 basicAttack 이 RT.acc.player 를 0으로 되돌린다 */
   }
 
-  /* 자동 포획 발동 조건: S.auto === true && 몬스터 HP <= 35% && 그물 > 0 && 재시도 쿨타임 만료.
-     그물이 없으면 건너뛴다 — 자동 사냥은 절대 골드로 포획하지 않는다(수동 클릭 대기). */
+  /* 자동 포획 발동 조건 — Ch.08-A: 전술 스탠스 정책(StancePolicy.shouldAutoCapture)을 따른다.
+     · 균형·공세: S.auto && 몬스터 HP <= 35% && 그물 > 0 && 쿨타임 만료
+     · 보존: 그물이 있어도 항상 보류(false) — 수동 클릭 대기(골드·그물 소모 0) */
   function autoCaptureReady() {
     if (!S.auto || RT.dead) return false;
     var m = RT.monster;
@@ -898,7 +1011,19 @@
     if (m.hp / m.maxHp > CAPTURE_LINE) return false;
     if (RT.captureCd > 0) return false;
     if (captureItemQty() <= 0) return false;
+    if (StancePolicy) {
+      return StancePolicy.shouldAutoCapture(S.tacticalStance, {
+        auto: S.auto, dead: RT.dead, monsterAlive: true,
+        hpRatio: m.hp / m.maxHp, captureLine: CAPTURE_LINE, captureCd: RT.captureCd, netQty: captureItemQty()
+      });
+    }
     return true;
+  }
+
+  /* 현재 스탠스가 자동 포획을 허용하는가 — 보존(conserve)은 항상 보류 */
+  function stanceAutoCapture() {
+    if (!StancePolicy) return true;
+    return StancePolicy.ruleOf(S.tacticalStance).autoCapture !== false;
   }
 
   /* ---------------- 렌더 ---------------- */
@@ -910,6 +1035,7 @@
     updateSkills();
     renderLog();
     updateCaptureBtn();
+    renderStance();   /* Ch.08-A: 전술 스탠스 세그먼트·요약 */
     renderPanel();
   }
 
@@ -948,6 +1074,78 @@
       monFill.classList.remove('low');
       $('monHpText').textContent = '쓰러짐';
     }
+    renderWeakBadge();
+    renderBreak();
+  }
+
+  /* ---------------- Ch.08-A: 약점 배지 · 브레이크 게이지 UI ---------------- */
+  /* 적 이름표 옆 약점 배지 1개 — 예: '약점 불', '약점 흙' */
+  function renderWeakBadge() {
+    var badge = $('monWeakBadge');
+    if (!badge) return;
+    var m = RT.monster;
+    var info = (m && Weakness) ? Weakness.badgeOf(m.id) : null;
+    if (!info) {
+      if (!badge.hidden) badge.hidden = true;
+      if (badge.textContent) badge.textContent = '';
+      badge.removeAttribute('data-attr');
+      return;
+    }
+    if (badge.hidden) badge.hidden = false;
+    if (badge.getAttribute('data-attr') !== info.attr) {
+      badge.textContent = info.label;
+      badge.setAttribute('data-attr', info.attr);
+      badge.setAttribute('title', info.fullLabel);
+    }
+  }
+
+  /* 브레이크 게이지 바(얇은 1줄) + BREAK! 배지 — 남은 시간·게이지는 data-* 로도 읽을 수 있다 */
+  function renderBreak() {
+    var bar = $('monBreakBar'), fill = $('monBreakFill'), badge = $('monBreakBadge');
+    if (!bar || !fill) return;
+    var m = RT.monster;
+    var broken = !!(m && m.breakMs > 0);
+    var pct = m ? BreakGauge.percent(m.gauge || 0, m.maxBreak || BreakGauge.MAX_BREAK_NORMAL) : 0;
+    fill.style.width = pct.toFixed(1) + '%';
+    bar.classList.toggle('broken', broken);
+    bar.setAttribute('data-gauge', String(m ? Math.round(m.gauge || 0) : 0));
+    bar.setAttribute('data-max', String(m ? (m.maxBreak || BreakGauge.MAX_BREAK_NORMAL) : BreakGauge.MAX_BREAK_NORMAL));
+    bar.setAttribute('data-broken', broken ? '1' : '0');
+    bar.setAttribute('data-break-ms', String(m ? Math.round(m.breakMs || 0) : 0));
+    if (badge) badge.hidden = !broken;
+    var fighter = $('monFighter');
+    if (fighter) fighter.classList.toggle('is-broken', broken);
+  }
+
+  /* 전술 스탠스 UI — 3분할 세그먼트(균형 · 보존 · 공세) + 현재 스탠스 한 줄 요약 */
+  function renderStance() {
+    var stance = stanceOf();
+    var seg = $('stanceSeg');
+    if (seg) {
+      seg.querySelectorAll('[data-stance]').forEach(function (b) {
+        var on = b.getAttribute('data-stance') === stance;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    var sum = $('stanceSummary');
+    if (sum && StancePolicy) {
+      var text = StancePolicy.summaryOf(stance);
+      if (sum.textContent !== text) sum.textContent = text;
+    }
+    var app = $('app');
+    if (app) app.setAttribute('data-stance', stance);
+  }
+
+  /* 스탠스 버튼 클릭 — 저장 · UI 즉시 반영 · 토스트(사냥 탭 규칙 안내도 같은 스탠스로 갱신) */
+  function setStance(id) {
+    if (StancePolicy && !StancePolicy.isValidStance(id)) return;
+    var prev = stanceOf();
+    S.tacticalStance = StancePolicy ? StancePolicy.normalizeStance(id) : 'balanced';
+    renderStance();
+    save();
+    if (UI.tab === 'hunt') renderPanel(true);
+    toast('전술 스탠스: ' + (StancePolicy ? StancePolicy.labelOf(S.tacticalStance) : '균형'));
   }
 
   function renderMonster(isNew) {
@@ -1350,11 +1548,14 @@
   }
 
   function panelHunt() {
-    /* Ch.04-B: 자동 사냥 규칙을 사냥 탭 맨 위에 짧게 안내 */
+    /* Ch.04-B: 자동 사냥 규칙을 사냥 탭 맨 위에 짧게 안내 — Ch.08-A: 현재 전술 스탠스 규칙을 그대로 보여 준다 */
+    var stance = stanceOf();
+    var label = StancePolicy ? StancePolicy.labelOf(stance) : '균형';
+    var ruleNote = StancePolicy ? StancePolicy.noteOf(stance)
+      : 'HP 45% 이하 <b>치유의 숨결</b> → <b>화염 베기</b> → <b>강타</b> 순서로 발동<br>HP 35% 이하에서 <b>포획 그물</b>이 있으면 자동 포획 · 그물이 없으면 골드를 쓰지 않고 수동 클릭 대기';
     var note =
       '<div class="hunt-note" id="huntNote">' +
-      '<b>자동 사냥 규칙</b> · HP 45% 이하 <b>치유의 숨결</b> → <b>화염 베기</b> → <b>강타</b> 순서로 발동<br>' +
-      'HP 35% 이하에서 <b>포획 그물</b>이 있으면 자동 포획 · 그물이 없으면 골드를 쓰지 않고 수동 클릭 대기' +
+      '<b>자동 사냥 규칙 · ' + escapeHtml(label) + '</b> · ' + ruleNote +
       '</div>';
     return note + REGIONS.map(function (r) {
       var cur = r.id === S.region;
@@ -1652,8 +1853,9 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     var defaults = defaultState();
     var missing = Object.keys(defaults).filter(function (k) {
-      /* Ch.07-B: soundMuted 는 설정 기본값(켜짐)이라 구버전 세이브 보정 목록에 넣지 않는다(미리보기 노이즈 방지) */
-      return k !== 'v' && k !== 'savedAt' && k !== 'soundMuted' && (raw[k] === undefined || raw[k] === null);
+      /* Ch.07-B: soundMuted 는 설정 기본값(켜짐)이라 구버전 세이브 보정 목록에 넣지 않는다(미리보기 노이즈 방지)
+         Ch.08-A: tacticalStance 도 설정 기본값(균형)이라 같은 이유로 제외 */
+      return k !== 'v' && k !== 'savedAt' && k !== 'soundMuted' && k !== 'tacticalStance' && (raw[k] === undefined || raw[k] === null);
     });
     if (missing.length) out.push('누락 항목 ' + missing.length + '개를 기본값으로 채움 (' + missing.join(', ') + ')');
 
@@ -1681,6 +1883,9 @@
     }
     if (raw.fxDensity !== undefined && raw.fxDensity !== null && FX_DENSITY_MODES.indexOf(raw.fxDensity) < 0) {
       out.push('이펙트 밀도 보정 (' + String(raw.fxDensity) + ' → ' + d.fxDensity + ')');
+    }
+    if (raw.tacticalStance !== undefined && raw.tacticalStance !== null && raw.tacticalStance !== d.tacticalStance) {
+      out.push('전술 스탠스 보정 (' + String(raw.tacticalStance) + ' → ' + d.tacticalStance + ')');
     }
     if (Array.isArray(raw.party)) {
       var uids = d.companions.map(function (c) { return c.uid; });
@@ -2212,7 +2417,12 @@
       }
 
       if (RT.monster) {
-        /* Ch.03: 자동 사냥 중이거나 플레이어가 수동 공격한 교전에서만 동료가 공격한다 */
+        /* Ch.08-A: 브레이크 타이머 진행 — 종료되면 게이지 초기화·해제. 브레이크 동안 적 반격 주기는 멈춘다(지연) */
+        if (RT.monster.breakMs > 0) {
+          RT.monster.breakMs = BreakGauge.advance(RT.monster.breakMs, dt);
+          if (RT.monster.breakMs <= 0) endBreak(RT.monster);
+        }
+        /* Ch.03: 자동 사냥 중이거나 플레이어가 수동 교전한 교전에서만 동료가 공격한다 */
         if (S.auto || RT.engaged) {
           var syn = synergyForState();   /* Ch.07-A: 이번 틱의 시너지 — 주기·공격력·치명 확률을 한 번에 계산 */
           st.party.forEach(function (c) {
@@ -2225,15 +2435,18 @@
 
         if (RT.monster && S.auto) {
           RT.acc.player += dt;
-          if (RT.acc.player >= AUTO_INTERVAL) autoAttack();   /* Ch.04-B: 스킬 우선순위 → 기본 공격 */
+          if (RT.acc.player >= AUTO_INTERVAL) autoAttack();   /* Ch.04-B: 스킬 우선순위 → 기본 공격 (Ch.08-A: 스탠스 적용) */
         }
 
         /* Ch.04-B: 자동 포획 — 위 공격으로 HP가 35% 이하가 되면 같은 틱에 그물 1개로 판정(그물 없으면 건너뜀) */
         if (RT.monster && autoCaptureReady()) tryCapture(true);
 
         if (RT.monster) {
-          RT.acc.mon += dt;
-          if (RT.acc.mon >= RT.monster.def.interval) monsterAttack();
+          /* Ch.08-A: 브레이크 중에는 적 반격 주기를 지연한다(타이머 정지) */
+          if (!(RT.monster.breakMs > 0)) {
+            RT.acc.mon += dt;
+            if (RT.acc.mon >= RT.monster.def.interval) monsterAttack();
+          }
         }
       } else {
         RT.acc.respawn -= dt;
@@ -2277,6 +2490,15 @@
       document.addEventListener(evt, function () { if (sound) { try { sound.unlock(); } catch (e) {} } }, { capture: true, passive: true });
     });
     $('panelBody').addEventListener('click', onPanelClick);
+    /* Ch.08-A: 전술 스탠스 세그먼트(균형 · 보존 · 공세) 클릭 → 즉시 저장·반영 */
+    var stanceSeg = $('stanceSeg');
+    if (stanceSeg) {
+      stanceSeg.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-stance]');
+        if (!b) return;
+        setStance(b.getAttribute('data-stance'));
+      });
+    }
     /* Ch.06: 세이브 백업·복원 바텀시트 — 클릭 · 입력(실시간 검증) · 파일 선택 */
     var saveSheet = $('saveSheet');
     if (saveSheet) {
@@ -2349,6 +2571,7 @@
   function init() {
     var restored = load();
     applySoundState();   /* Ch.07-B: 세이브의 soundMuted 를 엔진에 반영(복원 없음 → 기본 켜짐) */
+    renderStance();      /* Ch.08-A: 세이브의 tacticalStance(없으면 균형)를 세그먼트·요약에 반영 */
     UI.backupAt = readBackupAt();   /* Ch.06: 마지막 백업 시각 불러오기 */
     document.querySelectorAll('[data-icon]').forEach(function (el) {
       el.innerHTML = DS.spriteSvg(el.getAttribute('data-icon'));
@@ -2378,6 +2601,13 @@
   DS.SOUND_EVENTS = (window.DSSound && window.DSSound.EVENTS) ? window.DSSound.EVENTS : [];
   DS.SOUND_COOLDOWNS = (window.DSSound && window.DSSound.COOLDOWNS) ? window.DSSound.COOLDOWNS : {};
   DS.SOUND_MASTER_VOLUME = (window.DSSound && window.DSSound.MASTER_VOLUME) || 0;
+
+  /* Ch.08-A: 순수 계산 모듈·전술 스탠스 표를 DS 에도 노출(단위 테스트·문서 검증용) */
+  DS.Weakness = window.DSWeakness || null;
+  DS.BreakGauge = window.DSBreakGauge || null;
+  DS.StancePolicy = window.DSStancePolicy || null;
+  DS.STANCE_IDS = (window.DSStancePolicy && window.DSStancePolicy.STANCES) ? window.DSStancePolicy.STANCES.slice() : ['balanced'];
+  DS.STANCE_RULES = (window.DSStancePolicy && window.DSStancePolicy.RULES) ? window.DSStancePolicy.RULES : {};
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

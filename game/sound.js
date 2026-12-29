@@ -15,8 +15,9 @@
 
   var SOUND_MASTER_VOLUME = 0.45;   // 마스터 GainNode 기본 볼륨(0~1)
 
-  /* 효과음 이벤트 7종 — play(name) 에 넘길 수 있는 이름 */
-  var SOUND_EVENTS = ['hit', 'crit', 'capture_ok', 'capture_fail', 'level_up', 'heal', 'skill'];
+  /* 효과음 이벤트 9종 — play(name) 에 넘길 수 있는 이름
+     Ch.08-A: break_hit(약점/브레이크 타격 · >=100ms) · break_stun(브레이크 발동 · >=200ms) 추가 */
+  var SOUND_EVENTS = ['hit', 'crit', 'capture_ok', 'capture_fail', 'level_up', 'heal', 'skill', 'break_hit', 'break_stun'];
 
   /* 이벤트별 최소 간격(ms) — 같은 이벤트가 이 간격 안에 다시 오면 조용히 건너뛴다 */
   var SOUND_COOLDOWNS = {
@@ -26,7 +27,9 @@
     capture_fail: 120,
     level_up: 200,
     skill: 100,
-    heal: 100
+    heal: 100,
+    break_hit: 100,
+    break_stun: 200
   };
 
   function nowMs() {
@@ -182,6 +185,24 @@
     }
   }
 
+  /* Ch.08-A: 약점/브레이크 타격 — 찌르는 고음 클릭 + 짧은 고역 노이즈 + 꺾이는 저음 */
+  function synthBreakHit(ctx, out) {
+    voice(ctx, out, { type: 'square', f0: 880, f1: 660, slide: 0.05, dur: 0.08, vol: 0.15, attack: 0.002 });
+    voice(ctx, out, { type: 'triangle', f0: 1320, dur: 0.06, vol: 0.10 });
+    voice(ctx, out, { type: 'sawtooth', f0: 220, f1: 110, slide: 0.08, dur: 0.12, vol: 0.14, delay: 0.01 });
+    safeCall(function () { noise(ctx, out, { dur: 0.06, vol: 0.16, filter: 'highpass', f0: 1400, seed: 41 }); });
+  }
+
+  /* Ch.08-A: 브레이크 발동 — 유리 깨지는 노이즈 크래시 + 내려가는 두 음 + 고음 잔향 */
+  function synthBreakStun(ctx, out) {
+    voice(ctx, out, { type: 'sawtooth', f0: 660, f1: 520, slide: 0.06, dur: 0.22, vol: 0.17 });
+    voice(ctx, out, { type: 'sawtooth', f0: 520, f1: 390, slide: 0.08, dur: 0.24, vol: 0.15, delay: 0.09 });
+    voice(ctx, out, { type: 'sine', f0: 1568, dur: 0.20, vol: 0.10, delay: 0.02 });
+    voice(ctx, out, { type: 'triangle', f0: 2093, dur: 0.26, vol: 0.09, delay: 0.12 });
+    voice(ctx, out, { type: 'sine', f0: 110, f1: 55, slide: 0.2, dur: 0.28, vol: 0.20 });
+    safeCall(function () { noise(ctx, out, { dur: 0.22, vol: 0.18, filter: 'bandpass', f0: 2400, f1: 500, seed: 53 }); });
+  }
+
   function synth(name, ctx, master, opts) {
     switch (name) {
       case 'hit': synthHit(ctx, master); break;
@@ -191,6 +212,8 @@
       case 'level_up': synthLevelUp(ctx, master); break;
       case 'heal': synthHeal(ctx, master); break;
       case 'skill': synthSkill(ctx, master, opts); break;
+      case 'break_hit': synthBreakHit(ctx, master); break;
+      case 'break_stun': synthBreakStun(ctx, master); break;
     }
   }
 

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d17">
-<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.07-B)">
-<title>다크 스토리 RPG · Ch.07-B</title>
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.08-A)">
+<title>다크 스토리 RPG · Ch.08-A</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -52,11 +52,17 @@
 
       <div class="fighter monster" id="monFighter">
         <div class="unit-tag">
+          <!-- Ch.08-A: 브레이크 중 강조 배지(이름표 위 모서리) -->
+          <span class="break-badge" id="monBreakBadge" hidden>BREAK!</span>
           <div class="nameplate">
             <span class="who" id="monName">슬라임</span>
+            <!-- Ch.08-A: 약점 배지 1개(이름표 옆) · 예: 약점 불 / 약점 흙 -->
+            <span class="weak-badge" id="monWeakBadge" hidden></span>
             <span class="hptext" id="monHpText">45/45</span>
           </div>
           <div class="hpbar mon-hp"><i id="monHpFill" style="width:100%"></i></div>
+          <!-- Ch.08-A: 얇은 브레이크 게이지 바 1줄 -->
+          <div class="breakbar" id="monBreakBar" data-gauge="0" data-max="100"><i id="monBreakFill"></i></div>
         </div>
         <div class="sprite-wrap" id="monSpriteWrap">
           <div class="shadow" aria-hidden="true"></div>
@@ -77,6 +83,16 @@
         <span class="cap-label">포획 시도</span>
         <span class="capture-hint" id="captureHint">35% 이하 가능</span>
       </button>
+    </div>
+
+    <!-- Ch.08-A: 자동 사냥 전술 스탠스 — 3분할 세그먼트(균형 · 보존 · 공세) + 현재 스탠스 한 줄 요약 -->
+    <div class="stance-bar" id="stanceBar" role="group" aria-label="전술 스탠스">
+      <div class="stance-seg" id="stanceSeg">
+        <button type="button" class="stance-btn is-on" data-stance="balanced" aria-pressed="true">균형</button>
+        <button type="button" class="stance-btn" data-stance="conserve" aria-pressed="false">보존</button>
+        <button type="button" class="stance-btn" data-stance="aggressive" aria-pressed="false">공세</button>
+      </div>
+      <div class="stance-summary" id="stanceSummary" aria-live="polite">HP 45% 이하 치유 · 화염→강타 · 35% 그물 자동 포획</div>
     </div>
 
     <ul id="battleLog" aria-live="polite" title="탭하면 전체 전투 기록이 열립니다"></ul>
@@ -195,6 +211,10 @@
 <script src="data.js"></script>
 <!-- Ch.07-B: Web Audio 효과음 엔진(외부 음원 없음 · game.js 보다 먼저 로드) -->
 <script src="sound.js"></script>
+<!-- Ch.08-A: 순수 계산 모듈 — 약점·상성 / 브레이크 게이지 / 전술 스탠스 정책 (game.js 보다 먼저 로드) -->
+<script src="weakness.js"></script>
+<script src="breakGauge.js"></script>
+<script src="stancePolicy.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
