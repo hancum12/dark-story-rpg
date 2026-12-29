@@ -611,13 +611,26 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   text-shadow: 0 1px 0 rgba(255, 255, 255, .35);
   box-shadow: 0 0 12px rgba(212, 168, 75, .35), 0 2px 0 #08060d;
 }
+/* Ch.05-B: 포획 시도 버튼 — 상태별 색을 --cap-* 변수로 고정한다.
+   · is-ready  (활성: 그물 보유 또는 수동 즉시 가능) 금빛 배경 + 진한 다크 글자 #16120b
+   · is-wait   (수동 대기: 자동 사냥 중 그물 0개)    진한 호박색 배경 + 밝은 금빛 글자 #ffe6a8
+   · is-cooling(쿨타임: 실패 후 3초)                보라빛 어두운 배경 + 연보라 글자 #e6dcff
+   · is-locked (잠김: HP 35% 초과 · 쓰러짐)          어두운 회색 배경 + 밝은 회색 글자 #d8d2e6
+   모든 상태에서 글자/안내 대비가 WCAG AA(4.5:1) 이상이다. */
 .btn.capture {
   position: relative;
   overflow: hidden;
-  border-color: #4a3d70;
-  color: #c2b9d4;
-  background: linear-gradient(180deg, #1c182a, #12101b);
-  text-shadow: 0 1px 0 #000;
+  --cap-b1: #17131f;
+  --cap-b2: #100d17;
+  --cap-fg: #d8d2e6;
+  --cap-hint: #b3aac6;
+  --cap-border: #4a3d70;
+  border-color: var(--cap-border);
+  color: var(--cap-fg);
+  background: linear-gradient(180deg, var(--cap-b1), var(--cap-b2));
+  text-shadow: none;
+  /* color 트랜지션을 두지 않는다 — 상태가 바뀌는 그 순간부터 최종 대비의 글자색으로 보인다 */
+  transition: transform .08s, box-shadow .08s;
 }
 .btn.capture .cap-label {
   display: block;
@@ -625,20 +638,26 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: .5px;
+  color: var(--cap-fg);
 }
 .capture-hint {
   display: block;
   font-size: 9.5px;
   line-height: 1.1;
-  color: #8d84a3;
+  color: var(--cap-hint);
   letter-spacing: .1px;
   white-space: nowrap;
 }
-.btn.capture.ready {
-  color: #1a1408;
-  border-color: #ffe9a8;
+/* 활성 — 금빛 배경 + 진한 다크 글씨 */
+.btn.capture.is-ready {
+  --cap-b1: #ffe9a8;
+  --cap-b2: #b98a2c;
+  --cap-fg: #16120b;
+  --cap-hint: #2a1a02;
+  --cap-border: #ffe9a8;
+  border-color: var(--cap-border);
+  color: var(--cap-fg);
   background: linear-gradient(180deg, #ffe9a8, #d4a84b 60%, #b98a2c);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, .4);
   box-shadow: 0 0 16px rgba(255, 214, 120, .5), 0 2px 0 #08060d;
   animation: readyGlow 1.6s ease-in-out infinite;
 }
@@ -646,12 +665,51 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   0%, 100% { box-shadow: 0 0 12px rgba(255, 214, 120, .35), 0 2px 0 #08060d; }
   50% { box-shadow: 0 0 22px rgba(255, 214, 120, .8), 0 2px 0 #08060d; }
 }
-.btn.capture.ready .capture-hint,
+/* 수동 대기 — 자동 사냥 중 그물 0개: 금빛 액자를 두르되 차분한 호박색 바탕에 밝은 금빛 글씨 */
+.btn.capture.is-wait {
+  --cap-b1: #3a2d10;
+  --cap-b2: #221a09;
+  --cap-fg: #ffe6a8;
+  --cap-hint: #ffd98a;
+  --cap-border: #d4a84b;
+  border-color: var(--cap-border);
+  color: var(--cap-fg);
+  background: linear-gradient(180deg, #3a2d10, #221a09);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 140, .12), 0 2px 0 #08060d;
+  animation: none;
+}
+/* 쿨타임 — 실패 후 3초 재시도 */
+.btn.capture.is-cooling {
+  --cap-b1: #241c3a;
+  --cap-b2: #15101f;
+  --cap-fg: #e6dcff;
+  --cap-hint: #d7c7ff;
+  --cap-border: #7a66c0;
+  border-color: var(--cap-border);
+  color: var(--cap-fg);
+  background: linear-gradient(180deg, #241c3a, #15101f);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 2px 0 #08060d;
+  animation: none;
+}
+/* 잠김 — HP 35% 초과 · 쓰러짐 */
+.btn.capture.is-locked {
+  --cap-b1: #17131f;
+  --cap-b2: #100d17;
+  --cap-fg: #d8d2e6;
+  --cap-hint: #b3aac6;
+  --cap-border: #4a3d70;
+  border-color: var(--cap-border);
+  color: var(--cap-fg);
+  background: linear-gradient(180deg, #17131f, #100d17);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 2px 0 #08060d;
+  animation: none;
+}
+.btn.capture.is-ready .capture-hint,
 .capture-hint.on {
-  color: #5a3500;
+  color: var(--cap-hint);
   font-weight: 700;
 }
-.btn.capture.ready .capture-hint::before {
+.btn.capture.is-ready .capture-hint::before {
   content: "";
   display: inline-block;
   width: 5px;
@@ -663,11 +721,12 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   animation: pulse 1s ease-in-out infinite;
 }
 /* Ch.04-B: 자동 사냥 중 그물 0개 — 버튼은 수동 클릭 대기(골드 자동 차감 없음), 빨간 점 대신 차분한 안내 */
-.btn.capture.ready.auto-wait .capture-hint { font-weight: 600; }
-.btn.capture.ready.auto-wait .capture-hint::before { display: none; }
+.btn.capture.is-wait .capture-hint { font-weight: 600; }
+.btn.capture.is-wait .capture-hint::before { display: none; }
 .btn:disabled { opacity: .55; cursor: default; }
-.btn.capture:disabled { opacity: .85; }
-.btn.capture:disabled .capture-hint { color: #7d7490; }
+/* Ch.05-B: 잠김 상태도 글자 대비를 지키도록 투명도로 흐리지 않고 --cap-* 색으로만 구분한다 */
+.btn.capture:disabled { opacity: 1; }
+.btn.capture:disabled .capture-hint { color: var(--cap-hint); }
 
 /* 전투 로그 (최근 3줄) */
 #battleLog {
@@ -1131,8 +1190,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   opacity: .42;
   filter: saturate(.45) brightness(.8);
 }
-/* Ch.04-A: 포획 재시도 쿨타임(3초) 중 버튼 톤 */
-.btn.capture.cooling .capture-hint { color: #c9a9ff; }
+/* Ch.05-B: 쿨타임 중 버튼 톤은 .btn.capture.is-cooling 의 --cap-* 변수로 통일했다 */
 
 .gearslot {
   display: flex;

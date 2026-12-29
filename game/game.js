@@ -469,10 +469,18 @@
     var ready = inRange && !cooling;
     /* Ch.04-B: 자동 사냥 중 그물이 없으면 자동 포획을 건너뛰고, 버튼은 "35% 이하 가능" 안내로 수동 클릭을 기다린다 */
     var autoWaitNoNet = ready && S.auto && captureItemQty() <= 0;
+    /* Ch.05-B: 버튼 상태를 클래스로 명시한다 — 활성(is-ready) · 수동 대기(is-wait) · 쿨타임(is-cooling) · 잠김(is-locked).
+       글자색·배경·테두리 대비는 style.css 의 --cap-* 변수로 상태별로 고정한다(상태 전환 순간에도 흐려지지 않게 color 트랜지션 제거). */
+    var capState = (inRange && cooling) ? 'cooling' : (ready && !autoWaitNoNet) ? 'ready' : (autoWaitNoNet ? 'wait' : 'locked');
     btn.disabled = !ready;
     btn.classList.toggle('ready', ready);
     btn.classList.toggle('cooling', inRange && cooling);
     btn.classList.toggle('auto-wait', autoWaitNoNet);
+    btn.classList.toggle('is-ready', capState === 'ready');
+    btn.classList.toggle('is-wait', capState === 'wait');
+    btn.classList.toggle('is-cooling', capState === 'cooling');
+    btn.classList.toggle('is-locked', capState === 'locked');
+    btn.setAttribute('data-capture-state', capState);
     if (inRange && cooling) {
       hint.textContent = '재시도 ' + (RT.captureCd / 1000).toFixed(1) + '초';
     } else if (autoWaitNoNet) {
