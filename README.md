@@ -78,6 +78,14 @@
 
 <sub>▲ Ch.08-A 전투 창 — 자동 사냥 버튼 바로 아래 **3분할 세그먼트 `균형` · `보존` · `공세`** 와 현재 스탠스 **한 줄 요약**. 여기서는 **`보존`** 활성(하늘색) — `HP 55% 이하 선제 치유 · 강타 위주 · 자동 포획 보류`, 사냥 탭 규칙 안내도 함께 바뀐다 (360×780)</sub>
 
+![Ch.08-UI 메인 무대 — 풀블리드 전투 무대·슬림 HUD·엠블럼 Dock](assets/ch08ui-main-stage.png)
+
+<sub>▲ Ch.08-UI 1차 UI 스킨·레이아웃 리팩토링 — `운디네 해안 - 2층` 풀블리드 무대(달무리·해안 절벽·파도 실루엣 · 발밑 바닥선 · 기사·운디네 정령 접지 광원), 둥근 이름표의 `약점 흙` · 100% 분홍 브레이크 바 · `BREAK!` 배지, **한 줄 슬림 HUD**(HP·MP·EXP 5px 캡슐 트랙), **인라인 SVG 엠블럼 Dock**(자동 사냥 · `지금 포획 가능!` 포획 · `균형`·`보존`·`공세` 스탠스 · 스킬 3칸 `강타` 쿨타임 `2.5s` 진행 바) (360×780)</sub>
+
+![Ch.08-UI [설정] 탭 — 효과음: 꺼짐 토스트가 상단 안전 오프셋에 표시](assets/ch08ui-settings-toast.png)
+
+<sub>▲ Ch.08-UI 토스트 겹침 버그 수정(Ch.07-B) — `[설정]` 탭에서 `효과음: 꺼짐` 토스트가 **상단 안전 오프셋(y 90~119)** 의 한 줄 캡슐로 떠서, 하단 통계 카드(처치한 몬스터 12 · 포획 성공 5)와 탭바를 덮지 않는다 (360×780)</sub>
+
 ---
 
 ## 1. 프로젝트 개요
@@ -138,14 +146,14 @@ dark-story-rpg/
 │   ├── chapter-XX.md  본문 원고
 │   └── devlog-XX.md   같은 번호의 개발 로그
 ├── game/          ← 웹 게임 코드 (모바일 세로형, 빌드 도구 없음)
-│   ├── index.html     화면 뼈대 (상단 바 / 전투 창 / 상태 바 / 탭)
-│   ├── style.css      다크 판타지 도트 스타일, 4단 고정 레이아웃
+│   ├── index.html     화면 뼈대 (상단 바 / 전투 창 / 상태 바 / 탭) + Ch.08-UI 무대 레이어(stage-sky·far·floor·banner·flashLayer)
+│   ├── style.css      다크 판타지 도트 스타일, 4단 고정 레이아웃 + Ch.08-UI 스킨(풀블리드 무대·슬림 HUD·엠블럼 Dock·플래시·토스트 상단)
 │   ├── data.js        스킬·아이템·몬스터·지역·도트 스프라이트 데이터
 │   ├── sound.js       Web Audio 효과음 엔진(외부 음원 없이 합성 · 이벤트 9종 · 쿨다운 · 마스터 Gain 음소거)
 │   ├── weakness.js    Ch.08-A 몬스터 약점·속성 상성 순수 모듈(속성 4종 · 약점 1.35x/일반 1.0x/비약점 0.85x · 약점 배지)
 │   ├── breakGauge.js  Ch.08-A 브레이크 게이지 순수 모듈(maxBreak 일반 100·★160 · 누적량 · 4초 BREAK · 포획 보정 0)
 │   ├── stancePolicy.js Ch.08-A 자동 사냥 전술 스탠스 정책 순수 모듈(균형·보존·공세)
-│   └── game.js        전투 루프·포획·가방·localStorage 저장
+│   └── game.js        전투 루프·포획·가방·localStorage 저장 + Ch.08-UI DOCK_ICONS·stageFlash·배너 워터마크
 └── assets/        ← 캡처 이미지와 도트 리소스
     ├── ch01-mobile-preview.png   1장 모바일 화면 캡처
     ├── ch02-crit-preview.png     2장 치명타·화염 베기 화면 캡처
@@ -166,7 +174,9 @@ dark-story-rpg/
     ├── ch07b-settings-sound.png       7장-B [설정] 탭 — 효과음(SFX) 토글 한 줄 "● 켜짐"(기본, 360×780)
     ├── ch07b-settings-sound-off.png   7장-B [설정] 탭 — 토글 클릭 직후 "● 꺼짐" + 토스트 "효과음: 꺼짐"
     ├── ch08a-weakness-break-battle.png  8장-A 운디네 해안 - 2층 — 약점 배지 · 브레이크(BREAK!) · 로그 동기화(360×780)
-    └── ch08a-stance-segments.png        8장-A 전술 스탠스 3분할 세그먼트(보존 활성) + 한 줄 요약(360×780)
+    ├── ch08a-stance-segments.png        8장-A 전술 스탠스 3분할 세그먼트(보존 활성) + 한 줄 요약(360×780)
+    ├── ch08ui-main-stage.png            8장-UI [사냥] 메인 — 풀블리드 무대 · 바닥선/그림자 · 슬림 HUD · 엠블럼 Dock · 스탠스 · 약점/브레이크 바(360×780)
+    └── ch08ui-settings-toast.png        8장-UI [설정] 탭 — '효과음: 꺼짐' 토스트가 통계 카드를 덮지 않고 상단 안전 오프셋에 표시(360×780)
 ```
 
 ### 저장소 운영 규칙
@@ -196,15 +206,16 @@ dark-story-rpg/
 | **Ch.07-A** | 7장-A — 동료 시너지·속도형 체감 확장: **2인 조합 시너지**(순수 함수 `getPartySynergy`·`effectiveCompanionStats` — 공쌍 `atk+atk` ATK +15% / 속쌍 `spd+spd` 주기 -0.3s·치명 +10% / 균형 `atk+spd` ATK +8%·주기 -0.2s·치명 +6% / 0~1마리 없음, **시너지 계산 뒤에도 주기 하한 1.8s·치명 상한 40%**)·**속도형 치명타 체감**(전용 시안~금색 `⚡N!` 팝업 `.popup.comp.crit`·전용 로그 `[동료⚡]` `data-k="compcrit"`·스프라이트 번쩍임 `.critflash`·클램프·이름표 회피·`lite` 유지)·**`[동료]` 탭 헤더 시너지 배지 한 줄**(편성·해제 즉시 갱신)·전투·타이머·미리보기 일치·세이브 스키마 불변(17키, Ch.01~06 호환) | ✅ 완료 | [chapter-07.md](book/chapter-07.md) | [devlog-07.md](book/devlog-07.md) |
 | **Ch.07-B** | 7장-B — **Web Audio 효과음(SFX) + 음소거 토글**: 외부 MP3/WAV 없이 `game/sound.js` 순수 합성 엔진(`AudioContext`)·**이벤트 7종**(`hit`·`crit`·`capture_ok`·`capture_fail`·`level_up`·`heal`·`skill`)+이벤트별 **쿨다운**(hit 80ms·crit 120ms·capture_* 120ms·level_up 200ms·skill/heal 100ms)·마스터 `GainNode` 볼륨 0.45 와 페이드아웃·**첫 사용자 제스처에서 `ctx.resume()` 잠금 해제**(미초기화·suspended·미지원·음소거에서 예외 없이 조용히 스킵)·`[설정]` 탭 **효과음(SFX) 토글 한 줄**(`role=switch` · 기본 `soundMuted:false` 켜짐 · 즉시 `Gain 0` 과 `localStorage` 저장)·세이브 스키마 **18키**(`soundMuted` 추가 · Ch.01~07A 호환 · 불러오기 미리보기 보정 목록에 노이즈 없음) | ✅ 완료 | [chapter-07.md](book/chapter-07.md) `7.B`절 | [devlog-07.md](book/devlog-07.md) `[Ch.07-B]` |
 | **Ch.08-A** | 8장-A — **몬스터 약점 · 브레이크 게이지 · 전술 스탠스**: 순수 모듈 3개 `game/weakness.js`(속성 4종 물리·화염·수·대지 · 상성표 7몬스터 · **약점 1.35x / 일반 1.0x / 비약점 0.85x** · 이름표 옆 **약점 배지 1개** `약점 불`/`약점 흙` · 로그 `[약점]`/`[비약점]` · 팝업 `.popup.weak/.resist`) · `game/breakGauge.js`(누적 기본 20·동료 14·강타 60·화염 50 · 약점 ×1.5 · **maxBreak 일반 100 / ★네임드 160** · 100% → **`BREAK!` 4초**(받는 피해 +30% · 적 반격 주기 지연) · 종료 시 게이지 0 · **포획 확률 보정 없음 +0%**) · `game/stancePolicy.js`(**균형** 45% 치유→화염→강타 / **보존** 55% 선제 치유 · 일반 몹 화염 아낌 · 자동 포획 보류 / **공세** 30% 치유 · 약점 화염·강타 우선 · 자동 포획 유지) · 자동 사냥 버튼 아래 **3분할 세그먼트 `균형`·`보존`·`공세`** + 한 줄 요약 · 소리 훅 `break_hit`(100ms)·`break_stun`(200ms) `soundMuted` 가드 · 세이브 `tacticalStance`(기본 `balanced`) **19키** · Ch.01~07B 호환 | ✅ 완료 | [chapter-08.md](book/chapter-08.md) | [devlog-08.md](book/devlog-08.md) |
+| **Ch.08-UI** | 8장-UI — **1차 UI 스킨·레이아웃 리팩토링**(기능 변경 0 · 세이브 19키 불변 · 403 회귀 100% 보존): **풀블리드 전투 무대**(지역 배너·VS 배경 워터마크 통합 · 숲/해안 원경 실루엣 인라인 SVG · 발밑 바닥선 `.floor-line` + 접지 광원 · 무대 306→**326px**) · **HUD 슬림화**(HP·MP·EXP 한 줄 3분할 5px 캡슐 트랙 · 상태 바 99→**80px** · `MP 부족` 스킬 모서리 배지) · **엠블럼 Dock**(`360×780` 최적화 · 인라인 SVG 8종 · 스킬 44px 2열 · 쿨타임 숫자+금빛 진행 바 · 포획 4상태·50:50·46px 유지 · 스탠스 트랙+미니 아이콘 · 상단 바 34px) · **모션·피드백 플래시 훅**(`#flashLayer` `is-crit`/`is-break`/`is-cap-ok`/`is-cap-fail` · `lite` 존중) · **토스트 겹침 버그 수정**(`bottom: safe+76px` → `top: safe+34px`, 통계 카드·바텀시트·탭바 겹침 0) · 420/420 테스트 · 캡처 2장 | ✅ 완료 | — | [devlog-08.md](book/devlog-08.md) `[Ch.08-UI]` |
 
 ---
 
 ## 7. 빠르게 시작하기
 
-- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) → [`book/chapter-06.md`](book/chapter-06.md) → [`book/chapter-07.md`](book/chapter-07.md) → [`book/chapter-08.md`](book/chapter-08.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`, 6장은 `chapter-06.md`, 7장-A·7장-B는 `chapter-07.md`(7.B절), 8장-A는 `chapter-08.md`(8.A절)입니다)
-- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md), [`book/devlog-05.md`](book/devlog-05.md), [`book/devlog-06.md`](book/devlog-06.md), [`book/devlog-07.md`](book/devlog-07.md), [`book/devlog-08.md`](book/devlog-08.md)에 쌓입니다.
+- **책 읽기**: [`book/README.md`](book/README.md) → [`book/chapter-00.md`](book/chapter-00.md) → [`book/chapter-01.md`](book/chapter-01.md) → [`book/chapter-02.md`](book/chapter-02.md) → [`book/chapter-03.md`](book/chapter-03.md) → [`book/chapter-04.md`](book/chapter-04.md) → [`book/chapter-05.md`](book/chapter-05.md) → [`book/chapter-06.md`](book/chapter-06.md) → [`book/chapter-07.md`](book/chapter-07.md) → [`book/chapter-08.md`](book/chapter-08.md) 순서로 읽습니다. (`chapter-04.md`의 `4.13` 절에 `[Ch.04-B]`가 이어지고, 5장은 `chapter-05.md`, 6장은 `chapter-06.md`, 7장-A·7장-B는 `chapter-07.md`(7.B절), 8장-A는 `chapter-08.md`(8.A절), 8장-UI 스킨 리팩토링은 `devlog-08.md` `[Ch.08-UI]` 절입니다)
+- **진행 기록**: 챕터마다 무엇을 만들고 고쳤는지는 [`book/devlog-01.md`](book/devlog-01.md), [`book/devlog-02.md`](book/devlog-02.md), [`book/devlog-03.md`](book/devlog-03.md), [`book/devlog-04.md`](book/devlog-04.md), [`book/devlog-05.md`](book/devlog-05.md), [`book/devlog-06.md`](book/devlog-06.md), [`book/devlog-07.md`](book/devlog-07.md), [`book/devlog-08.md`](book/devlog-08.md)에 쌓입니다. (8장-A 뒤의 스킨 리팩토링은 `devlog-08.md` 의 `[Ch.08-UI]` 절입니다)
 
-### 게임 실행 (Ch.08-A부터 플레이 가능)
+### 게임 실행 (Ch.08-UI부터 플레이 가능)
 
 빌드 도구도, 설치도 필요 없습니다. 게임 화면은 **`game/index.html`** 하나입니다.
 
@@ -235,10 +246,12 @@ dark-story-rpg/
 | 동료 시너지 (2인 조합) | `[동료]` 탭 헤더 배지 한 줄 — **공쌍**(공격형 둘) `ATK +15%` · **속쌍**(속도형 둘) `주기 -0.3s · 치명 +10%` · **균형**(공격형+속도형) `ATK +8% · 주기 -0.2s · 치명 +6%`. 0~1마리는 `시너지 없음 · 2마리 편성 시 활성`. 시너지를 더한 뒤에도 주기는 **1.8초 이상**, 치명은 **40% 이하**로 유지되고, 카드의 `공격력 · 주기 · 치명` 미리보기도 같은 계산을 쓴다. 파티 편성·해제 즉시 배지·수치가 바뀐다 |
 | 속도형 치명타 | 속도형 동료가 치명타를 터뜨리면 일반 민트 숫자(12px) 대신 **시안~금색 `⚡N!` 팝업(18px)** + **`[동료⚡] 이름(Lv.N)가 N 데미지! [치명타]` 로그**(기록 시트도 같은 색) + 스프라이트 0.38초 번쩍임. `lite` 밀도·클램프·이름표 회피는 그대로 |
 | 동료 강화 | `[동료]` 탭 카드의 `강화` — 조각 `level×3` + 골드 `level×80`이 모이면 승급 (공격형은 공격력↑, 속도형은 주기 단축+치명↑) |
-| 스킬 사용 | 하단 `강타`·`화염 베기`·`치유의 숨결` (쿨타임 중에는 남은 초만 정중앙에 표시) |
+| 스킬 사용 | 하단 Dock 의 `강타`·`화염 베기`·`치유의 숨결` (엠블럼 + 이름/MP 2줄 · 쿨타임 중에는 이름·MP·엠블럼을 숨기고 남은 초만 정중앙에 표시 + 슬롯 위 모서리 금빛 진행 바 · MP 가 모자라면 오른쪽 위 `MP 부족` 모서리 배지) |
+| UI 스킨 (Ch.08-UI) | **풀블리드 전투 무대** — 지역 배너(`클레이 숲`/`운디네 해안 · 2층`)가 무대 배경 워터마크로, `VS` 가 반투명 배경 워터마크로 깔리고, 지역에 따라 **숲 안개/소나무 실루엣** 또는 **달·해안 절벽·파도 실루엣**이 보인다. 스프라이트 발밑에는 **바닥선(`.floor-line`)과 접지 광원·그림자**. **슬림 HUD** — HP·MP·EXP 가 한 줄 3분할 얇은 캡슐 트랙(숫자는 10px 굵게 유지). **엠블럼 Dock** — 자동 사냥·포획·스탠스·스킬 3칸에 인라인 SVG 아이콘(외부 이미지 0개) |
 | 지역·층 이동 | 최하단 `사냥` 탭에서 `이 지역으로 이동` — `운디네 해안 - 2층`은 **권장 Lv.5**(미만이면 카드에 경고 배지, 진입 로그·토스트에 `권장 Lv.5`). 이동하면 전투 대상·로그·팝업·포획 상태·타일 배경이 새 층으로 한 번에 바뀐다 |
 | 가방·동료·장비·설정 | 최하단 5개 탭 |
-| 이펙트 밀도 | `[설정]` 탭의 **이펙트 밀도: 기본 / 간소화** — 간소화는 불티·치유 파티클(12→3 · 10→3)·강타 링(2→1)·화면 흔들림을 줄이고 팝업 수명을 680ms로 짧게 한다 (`fxDensity` 저장) |
+| 이펙트 밀도 | `[설정]` 탭의 **이펙트 밀도: 기본 / 간소화** — 간소화는 불티·치유 파티클(12→3 · 10→3)·강타 링(2→1)·화면 흔들림과 **치명타·포획 판정·브레이크 플래시 훅(`#flashLayer`)** 을 끄고 팝업 수명을 680ms로 짧게 한다 (`fxDensity` 저장) |
+| 토스트 | 화면 **상단 안전 오프셋**(Safe Area 아래 · 360×780 에서 y 90~119)에 한 줄 캡슐로 뜬다 — 하단 통계 카드·세이브 요약 카드·바텀시트·탭바를 덮지 않는다 (Ch.07-B 에서 토스트가 `[설정]` 통계 카드를 덮던 문제를 `Ch.08-UI` 에서 수정) |
 | 효과음(SFX) | `[설정]` 탭의 **효과음(SFX)** 토글 한 줄 — 기본 **`켜짐`**(`soundMuted:false`). 첫 탭·클릭·키 입력에서 Web Audio 잠금이 풀리고(이후 자동 사냥 포함) **타격 `hit` · 치명타 `crit` · 포획 성공/실패 `capture_ok`/`capture_fail` · 레벨업 `level_up` · 치유 `heal` · 스킬 `skill` · 약점·브레이크 타격 `break_hit` · 브레이크 발동 `break_stun`** 9종이 외부 음원 없이 합성으로 난다. 끄면 마스터 `GainNode.gain` 이 **즉시 0** 이 되어 재생 중인 꼬리음까지 끊기고, 그 상태에서는 모든 효과음 호출(새 `break_hit`/`break_stun` 포함)이 조용히 건너뛴다(전투·자동 사냥은 그대로 진행). |
 | 세이브 백업·복원 | `[설정]` 탭의 **세이브 요약 카드**(Lv.·현재 층·골드·동료 수·최종 저장/백업 시각) + **`백업·복원 열기`** → 바텀시트에서 **내보내기 탭**(전체 JSON 뷰어 · `복사`(클립보드 → execCommand → 직접 복사 폴백) · `파일로 저장`(dark-story-save-YYYYMMDD-HHmm.json) · 성공 시 최종 백업 시각 기록) 또는 **불러오기(복원) 탭**(붙여넣기·`파일 선택` → **입력 즉시 검증** · 요약 미리보기 · 구버전 보정 배지 → 유효할 때만 `복원 적용` 활성). 깨진 JSON·잘못된 타입은 원인 한 줄만 띄우고 기존 세이브를 건드리지 않는다. 닫기는 닫기 버튼·백드롭·`ESC`·모바일 뒤로가기 |
 | 바텀시트 닫기 | 닫기 버튼 · 백드롭(바깥) 클릭 · `ESC` · 모바일 뒤로가기(`popstate`) — 모두 시트만 닫고 게임 상태는 그대론다. 시트가 열려 있으면 `Space` 공격은 막힌다 |

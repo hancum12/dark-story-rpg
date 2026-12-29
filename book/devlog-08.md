@@ -260,3 +260,164 @@
 - [ ] 3층 이후 던전·보스, 층별 첫 클리어 보상
 - [ ] BGM — 층별 배경 음악 루프와 `[설정]` 볼륨/음소거
 - [ ] GitHub Pages 켜기(폰에서 바로 열기) — 12-28 선택 카드 답 대기 중
+
+---
+
+# 개발 로그 08-UI — 1차 UI 스킨·레이아웃 리팩토링 (Ch.08-UI)
+
+- **날짜**: 2026-12-29
+- **챕터**: Ch.08-UI (8장-A 완료 직후, 기능 변경 0 · 시각·레이아웃 스킨만)
+- **오늘의 목표**: 기존 **403/403 테스트·모든 DOM ID/셀렉터·세이브 스키마(최상위 19키)·`Ch.08-A` 약점/브레이크/스탠스·`Ch.07-B` Web Audio·`Ch.07-A` 시너지 로직을 100% 보존**한 채, "HTML 카드 나열" 느낌을 걷어내는 **1차 UI 스킨·레이아웃 리팩토링**을 한다 — ① 전투 무대 풀블리드화(지역 배너·VS 배경 통합 · 발밑 바닥선/그림자) ② HUD 슬림화(얇은 트랙 · 명도/톤 위계 · MP 부족 모서리 배지) ③ 스킬 & 조작 Dock 재구성(`360×780` 최적화 · 인라인 SVG 엠블럼 · 쿨타임 숫자+진행 바 · 포획 4상태 유지) ④ 모션·피드백 플래시 훅(치명타·포획 판정·브레이크 · `lite` 존중) + **Ch.07-B 토스트가 `[설정]` 탭 통계 카드를 덮던 버그 수정(상단 안전 오프셋)** ⑤ 회귀 403 + 신규 17 = **420/420** 검증·문서·캡처·푸시.
+
+## 작업 내용 (Ch.08-UI)
+
+| 번호 | 작업 | 결과 |
+|---|---|---|
+| 1 | `game/index.html` — 타이틀·메타 `Ch.08-UI` · `#battle` 안에 풀블리드 무대 레이어 추가: `.stage-sky` · `.stage-banner`(`#stageBannerMain`/`#stageBannerSub` = 지역 배너 워터마크) · `.bg-veil` 앞에 배치 | ✅ |
+| 2 | `game/index.html` — `.fighters` 안에 `.stage-far`(원경 실루엣 인라인 SVG — `.far-forest` 언덕+먼 소나무 2겹+가까운 소나무 / `.far-coast` 달·달무리·해안 절벽 2겹·파도 2겹) · `.stage-floor`+`.floor-line`(발밑 접지선/바닥면) 추가. 순서: stage-far → stage-floor → allyLayer → 기사/몬스터 → vs | ✅ |
+| 3 | `game/index.html` — `#flashLayer.flash-layer`(모션·피드백 플래시 레이어, `#popupLayer` 다음 z5) · Dock 엠블럼 자리: 자동 사냥 버튼 `.auto-ico[data-ico=auto]` + `.auto-label`(텍스트는 그대로 `자동 사냥 ON/OFF`), 포획 버튼 `.cap-ico[data-ico=capture]`, 스탠스 3버튼 `.st-ico[data-ico=balanced/conserve/aggressive]`(텍스트 `균형·보존·공세` 그대로) | ✅ |
+| 4 | `game/game.js` — `DOCK_ICONS` 8종 인라인 미니 SVG(24×24 viewBox · `currentColor` · `<text>` 없음 → 버튼 `textContent` 불변) + `init()` 에서 `[data-ico]` 채움 · `buildSkills()` 마크업을 `.s-ico`(엠블럼) + `.s-body`(`.sname`+`.smeta`) 구조로 변경(`.cd`·`.cdnum` 구조 유지) | ✅ |
+| 5 | `game/game.js` — `renderTop()` 이 `#stageBannerMain`/`#stageBannerSub` 를 지역 라벨(`클레이 숲 - 1층` → `클레이 숲` / `1층`)로 갱신 · `renderAuto()` 는 `.auto-label` 만 교체(엠블럼 유지, 버튼 전체 `textContent` 는 기존과 동일) | ✅ |
+| 6 | `game/game.js` — `stageFlash(kind)` + `FLASH_MS = { crit:320, break:520, 'cap-ok':460, 'cap-fail':420 }` · `#flashLayer` 에 `is-crit`/`is-break`/`is-cap-ok`/`is-cap-fail` 클래스 토글 · `S.fxDensity === 'lite'` 면 바로 `false` · 훅 위치: `damageMonster()`(종류에 `crit` 포함 → `crit`·`comp crit` 공통), `triggerBreak()`, `tryCapture()` 성공/실패 | ✅ |
+| 7 | `game/game.js` — `popup()` 좌표 계산 보정: 임시 측정 시 `d.style.bottom = 'auto'`(실제 글자 높이 측정 — 기존엔 `.popup` 의 `bottom: calc(100% - 6px)` 때문에 상자 높이가 6px 로 잡혔다) · 이름표 **위**로 보내는 조건에 여유 8px(`tagTop >= dh + POPUP_RISE + 8`) | ✅ |
+| 8 | `game/game.js` — `DS.stageFlash` · `DS.FLASH_MS` · `DS.DOCK_ICONS` 공개(테스트·문서 검증용). **세이브 스키마 변경 0건(19키 그대로)** · 기존 함수·이벤트·셀렉터 변경 0 | ✅ |
+| 9 | `game/style.css` — 상단 배너 `#topbar`(박스 테두리 제거 → 부드러운 배너 스트립 + 금빛 헤어라인 · 다이아 점 · 캡슐 칩 · 높이 `34px` 정수 고정) | ✅ |
+| 10 | `game/style.css` — 무대: `.stage-sky`(지역별 하늘빛/달빛 그라데이션) · `.stage-banner`(21px 워터마크) · `.stage-far`(`.far-*` 색, 지역별 표시 전환) · `.stage-floor`/`.floor-line`(발밑 지평선 발광) · `.fighter .sprite-wrap::before`(발밑 접지 광원 — 기사 금빛/몬스터 보라/브레이크 분홍) · `.vs`(27px 반투명 워터마크, z0 < fighter z1) | ✅ |
+| 11 | `game/style.css` — 무대 위 표시: `.unit-tag` 둥근 유리판(7px · 146px 유지) · `.weak-badge` 둥근 속성 배지(999px) · `.breakbar` 테두리 0 캡슐(높이 4px 유지) · `.break-badge`(top −17px · 9px) · 브레이크 중 몬스터 발밑 광원 분홍 | ✅ |
+| 12 | `game/style.css` — HUD 슬림: `.vitals` 3열 한 줄 그리드(각 칸 = 라벨+숫자 한 줄 + 5px 테두리 없는 캡슐 트랙, 라벨 HP 빨강/MP 파랑/EXP 초록, 숫자 10px 굵게) → 상태 바 99px → **80px** | ✅ |
+| 13 | `game/style.css` — 스킬 Dock: `.skill` 유리판 버튼(44px · 둥근 11px) + `.s-ico` 22px 엠블럼(속성별 금/주황/초록) + `.s-body` 2줄(이름 11px·MP 8.5px) · 쿨타임 중 `.s-ico`/`.sname`/`.smeta` opacity 0 + `.cdnum` 정중앙 + `.cd` 위 모서리 금빛 1px + 그라데이션(배경색 `rgba(4,3,9,.8)` 유지) · `MP 부족` → 오른쪽 위 모서리 배지(`::after` top −3/right −2 · 7px) | ✅ |
+| 14 | `game/style.css` — 조작 Dock: `.btn` 둥근 모서리 12px · 자동 사냥 ON 금빛 그라데이션/원형 엠블럼 · 포획 버튼 12px · `.cap-ico`(상태색 `var(--cap-fg)` 상속) · 스탠스 세그먼트 어두운 트랙 + 활성 조각 글로우 + `.st-ico`(11px 미니 SVG) · 전투 로그 유리 콘솔(높이 54px·내용칸 52px 유지, 왼쪽 금빛 3px) | ✅ |
+| 15 | `game/style.css` — 패널·카드·탭바 같은 결의 유리판(둥근 10px · 테두리 rgba(110,92,160,.24)) · `#tabbar` 상단 헤어라인 | ✅ |
+| 16 | `game/style.css` — **토스트 위치 수정**: `#toast` 를 `bottom: calc(safe + 76px)` → **`top: calc(var(--safe-top) + 34px)`(360×780 에서 y 90~119)** · 한 줄 캡슐(`nowrap` · 높이 29px · `max-width: calc(100% - 24px)` · z 96) → 하단 통계 카드·바텀시트·탭바를 덮지 않는다 | ✅ |
+| 17 | `game/style.css` — `.flash-layer` 플래시 애니메이션 3종(`stageFlashCrit` 0.32s · `stageFlashBreak` 0.52s · `stageFlashCap` 0.46s/0.42s · `mix-blend-mode: screen`) · `#app[data-fx-density="lite"] .flash-layer { display: none; }` | ✅ |
+| 18 | 회귀·신규 검증 — 기존 403(Ch.01~08-A) + 신규 **17**(T39.1~T39.15) = **420 / 420 통과**, 콘솔·페이지 에러 0건 | ✅ |
+| 19 | 캡처 2장(360×780 · DPR 2 = 720×1560) → `assets/ch08ui-main-stage.png` · `assets/ch08ui-settings-toast.png` | ✅ |
+| 20 | `book/devlog-08.md`(이 `[Ch.08-UI]` 절) · `README.md` 갱신 | ✅ |
+| 21 | 커밋·푸시 — 본 구현 `7014fb4` · 문서 커밋(이 커밋, `origin/main` HEAD) | ✅ |
+
+---
+
+## 스킨·레이아웃 변경 요약 (Ch.08-UI)
+
+### ① 풀블리드 전투 무대
+- **지역 배너 통합**: 상단 바(`#regionName`)는 그대로 두고, `#battle` 안에 `.stage-banner` 워터마크(`클레이 숲 · 1층` / `운디네 해안 · 2층`, 21px · 알파 0.23)를 배경 레이어로 깔았다. `renderTop()` 이 지역 라벨을 `" - "` 로 갈라 두 요소를 갱신한다.
+- **VS 통합**: `VS` 표찰을 27px 반투명 워터마크(`rgba(198,190,238,.14)`, −6° 회전)로 키우고 z-index 를 스프라이트(1)보다 아래(0)로 내려 무대 중앙 배경으로 녹였다.
+- **원경 실루엣**: `.stage-far`(`.fighters` 안 · 풀블리드 360px)에 인라인 SVG 두 벌 — 숲(언덕 + 먼 소나무 20그루 + 가까운 소나무 18그루)과 해안(달·달무리·절벽 2겹·파도 2겹). `#app[data-region="undine-coast"]` 로 표시가 전환된다.
+- **바닥선·그림자**: `.stage-floor` + `.floor-line` 의 지평선이 **기사·몬스터 스프라이트 bottom 과 같은 y**(360×780: 265.7px)에 놓이고, `.sprite-wrap::before` 발밑 접지 광원(기사 금빛 · 몬스터 보라 · 브레이크 중 분홍)과 `.shadow` 가 그 위에 겹친다 → "박스 안 이미지"가 아니라 **같은 바닥에 서 있는 무대**.
+- **Ch.08-A 표시 가독성**: 이름표를 둥근 유리판으로, 약점 배지를 속성빛 둥근 배지(999px)로, 브레이크 바를 테두리 없는 4px 캡슐로, `BREAK!` 배지를 이름표 위 −17px(9px)로 정돈 — 치수(146px 태그 · 4px 바 · 같은 줄 중심선)는 그대로.
+
+### ② HUD 슬림화 & 위계 분리
+| 항목 | 변경 전 (360×780) | 변경 후 (360×780) |
+|---|---|---|
+| 상단 바 | 36px · 박스 테두리 | **34px**(정수 고정) · 배너 스트립 + 금빛 헤어라인 · 캡슐 칩 |
+| 전투 무대 `#battle` | 306px | **326px (+20px · +6.5%)** |
+| 상태 바 `#statusbar` | 99px | **80px (−19px)** |
+| `.vitals` | 세로 3줄 39px · 8px 박스형 트랙 | **한 줄 3분할 18px** · 5px 테두리 0 캡슐 트랙 |
+| 스킬 줄 | 42px · 텍스트만 | **44px** · 22px 엠블럼 + 2줄 |
+| 토스트 | 하단 `bottom: safe+76px`(y 630~666, 통계 카드 603~684 덮음) | **상단 `top: safe+34px`(y 90~119)** |
+| 무대 레이어 | 타일·비네트만 | 하늘빛 + 원경 실루엣 + 배너 워터마크 + 바닥선 + 접지 광원 |
+
+- 직사각형 테두리를 대폭 줄이고 **명도·톤 차이**(깊은 배경 vs 활성 금빛/시안/에메랄드 강조)로 시선을 유도.
+- `MP 부족` 은 스킬 슬롯 **오른쪽 위 모서리 배지**로 통일(`::after` top −3px/right −2px · 7px — 스킬명 글자를 가리지 않게).
+
+### ③ 스킬 & 조작 Dock (`360×780` 최적화)
+- **엠블럼 8종 인라인 SVG**(외부 이미지 0개 · `<img>` 0개 · `url(http)` 0개): `strike`(검) · `flame`(불꽃) · `heal`(십자) · `auto`(순환 화살표) · `capture`(그물 다이아) · `balanced`(반달) · `conserve`(방패) · `aggressive`(번개).
+- **스킬 3칸**: `[엠블럼 22px][이름 11px / MP·초 8.5px]` 2열 유리판. 쿨타임 중에는 엠블럼·이름·MP 가 모두 opacity 0(숫자·진행 바와 절대 겹치지 않음) → `.cdnum` 정중앙(오차 0px) + `.cd` 위 모서리 금빛 1px + 그라데이션. 종료 후 MP 부족이면 모서리 배지 + 필터(`saturate(.5) brightness(.74)`).
+- **자동 사냥 · 포획 시도(50:50 · 46px 유지)**: 12px 둥근 모서리, 왼쪽 원형 엠블럼 + 가운데 라벨. 포획 4상태(`is-ready`/`is-wait`/`is-cooling`/`is-locked`)의 `--cap-*` 색·대비·`color` 트랜지션 없음 그대로 유지(엠블럼은 `var(--cap-fg)` 상속).
+- **전술 스탠스**: 어두운 트랙 위 3분할(높이 23px·요약 13px 그대로) + 미니 아이콘 · 활성 조각만 금빛/하늘/주황 글로우.
+
+### ④ 모션 & 피드백 레이어 + 토스트 겹침 버그 수정
+- `#flashLayer`(z5 · `mix-blend-mode: screen` · `pointer-events: none`)에 **CSS 클래스 토글**로 분리: `is-crit`(치명타 — 기사 `[CRIT]`·동료 `[동료⚡]` 공통) · `is-break`(브레이크 발동) · `is-cap-ok`/`is-cap-fail`(포획 판정). `#battle.shake`(120ms)와 다른 레이어라 상·하단 UI 는 흔들리지 않는다.
+- **`lite` 이펙트 밀도 존중**: `stageFlash()` 가 `S.fxDensity === 'lite'` 이면 즉시 `false`, CSS 도 `.flash-layer { display: none; }`.
+- **Ch.07-B 토스트 버그 수정**: `[설정]` 탭에서 `효과음: 꺼짐` 토스트가 하단 통계 카드(`.stat-grid`, y 603~684)를 덮던 문제 → 토스트를 `top: calc(var(--safe-top) + 34px)`(360×780 에서 **y 90~119**) 한 줄 캡슐로 고정. 통계 카드·세이브 요약 카드·탭바·패널과 **bbox 겹침 0**, 바텀시트(`#saveSheet` top ≈ 125)와도 **겹침 0**(토스트 bottom 119 < 시트 top 125). `pointer-events: none` 유지로 [닫기] 버튼 클릭 간섭 0.
+
+---
+
+## 커밋 (Ch.08-UI)
+
+| 구분 | 커밋 | 내용 |
+|---|---|---|
+| 본 구현 | `7014fb4` | `[Ch.08-UI] 1차 UI 스킨·레이아웃 리팩토링 — 풀블리드 전투 무대·슬림 HUD·엠블럼 Dock·플래시 훅·토스트 상단 고정` (`game/index.html` · `game/game.js` · `game/style.css` · `assets/ch08ui-*.png`) |
+| 문서 | 이 커밋 (`origin/main` HEAD) | `[Ch.08-UI] 8장-UI 개발 로그·README 정리` (`book/devlog-08.md` · `README.md`) |
+
+---
+
+## 테스트 검증 결과 (Ch.08-UI)
+
+- 실행: Playwright(Chromium headless) — `ch08ui_test.py`(= Ch.08-A `ch08a_test.py` 403항목 + 신규 T39 17항목)
+- **결과: 420 / 420 통과 · 콘솔/페이지 에러 0건**
+- **의도적 기대값 변경: 1곳** — 그 외 402항목은 단언문·픽스처 **무변경**으로 통과.
+
+### A. 기존 403항목 — 의도적 기대값 변경 목록 (1곳)
+
+| 번호 | 항목 | 변경 전 | 변경 후 | 이유 |
+|---|---|---|---|---|
+| 1 | T1.1 타이틀 | `'Ch.08-A' in title` | `'Ch.08-UI' in title` | 화면 타이틀·메타·`<title>` 을 `Ch.08-UI` 로 올림(나머지 스크롤 조건 동일) |
+
+> `T10.1`(어두운 배경 오버레이 `rgba(10,14,22,.28)`·레이어 순서 2<3<4) · `T10.3`(전투 창 전용 셰이크 120ms) · `T12.4g`(`#battle` 배경색 `rgb(11,20,16)`/`rgb(10,21,32)` · `.bg-tiles` 지역 전환) · `T13`(포획 4상태 대비·높이 46) · `T14.1b`(로그 54/52px) · `T14.3`(팝업 클램프·이름표 회피) · `T14.4`(`lite`) · `T24.1`(시너지 배지) · `T36`(스탠스 UI) 는 **한 줄도 고치지 않고 통과**했다.
+
+### B. Ch.08-UI 신규 17항목 (T39.1~T39.15)
+
+| 묶음 | 검증 항목 (수) | 방법 | 결과 |
+|---|---|---|---|
+| **T39.1~3. 무대 풀블리드 (3)** | 클레이 숲 — `.stage-sky` 가 `#battle` 전체(360×326) · `.stage-far` 가 `.fighters` 안 풀블리드(폭 360) · 먼 숲 실루엣 3겹 표시/해안 숨김 · `.stage-floor` 안 `.floor-line`(1px) y = 기사 스프라이트 bottom ±2px · 기사·몬스터 `::before` 접지 광원(radial-gradient) + `.shadow` · `.vs` 워터마크 z0<z1·27px·반투명 · 배너 "클레이 숲 · 1층"(이름표 위) · 레이어 z 1<2<3<4<5 · `#battle` 배경색 불변 · 스크롤 0 | DOM·rect·computed | 통과 |
+| | 운디네 해안 이동 — 배너 "운디네 해안 · 2층"·색 변화 · 먼 숲 숨김/해안(달·절벽·파도 4겹) 표시 · 바닥선·하늘빛 색 전환 · 콘솔 에러 0 | 실브라우저 | 통과 |
+| | 무대 위 표시 — 이름표 7px 둥근 유리판 · 약점 배지 999px · 브레이크 바 테두리 0·4px · `BREAK!` 배지가 전투 창 안·이름표 **위**(bottom ≤ tag top+2) · 약점 배지 유지 | 실플레이 | 통과 |
+| **T39.5~7. HUD·Dock (4)** | HUD 슬림 — HP·MP·EXP 한 줄(같은 top·좌→우)·높이 ≤20 · 트랙 5px·테두리 0·999px 캡슐 · 숫자 10px 굵게·값 일치 · 라벨 색 3종 구분 · 상태 바 ≤86px(80) · 스킬 줄 42~46px(44) · 스크롤 0 | DOM·rect·computed | 통과 |
+| | 스킬 Dock — 3칸 인라인 SVG(24×24·22px·버튼 안·이름/MP 겹침 0·넘침 0) · 높이 44 · `<img>` 0·`url(http)` 0 · 쿨타임: 이름/MP/엠블럼 opacity 0·숫자 정중앙(dx/dy 0)·`.cd` 금빛 1px+그라데이션(배경색 `rgba(4,3,9,.8)` 유지) · 종료 후 MP 부족 모서리 배지(음수 top/right)·필터·원복 | 실브라우저 | 통과 |
+| | 조작 Dock — 자동 사냥 `textContent` 그대로 "자동 사냥 ON" + 엠블럼(라벨과 겹침 0)·금빛·12px · 포획 12px·엠블럼(라벨/안내 겹침 0·버튼 안)·46px·`color` 트랜지션 없음·`--cap-fg` 상속·잠김 상태 · 스탠스 3분할(+아이콘·균등 폭·23px·요약 13px·트랙) · 스크롤 0 | DOM·rect | 통과 |
+| **T39.8~9. 토스트 위치 (2)** | `[설정]` SFX 토글 → `효과음: 꺼짐` 토스트가 y 90~119(상단 Safe Area 아래)·한 줄(높이 29 ≤34)·폭 ≤336 · `.stat-grid`(603~684)·세이브 요약 카드·`#tabbar`·`#panel` 과 **겹침 0** · 스크롤 0 | rect overlap | 통과 |
+| | 토스트 표시 중 [백업·복원 열기] → 시트(toast bottom ≤ sheet top · 겹침 0) · 토스트 `pointer-events:none` · 시트 하단 Safe Area 패딩 56 · 높이 78~90% · [닫기] 버튼이 `elementFromPoint` 로 최상단(간섭 0) → 정상 닫힘 | 실브라우저 | 통과 |
+| **T39.10~13. 모션 훅 (4)** | 치명타(rand 0.01) → `#flashLayer.is-crit` · `stageFlashCrit` 0.32s · z5 · `pointer-events:none` · `#battle.shake` 동시 · 상·하단 UI `none|none` 불변 · 0.42초 뒤 클래스 해제 · `DS.FLASH_MS.crit=320` | 실브라우저 | 통과 |
+| | 브레이크(강타+기본×2) → `.is-break` · `stageFlashBreak` 0.52s · `BREAK!` 배지·팝업·바 broken=1 · 0.64초 뒤 해제 | 실브라우저 | 통과 |
+| | 포획 판정 — 슬라임 3/45 + rand 0.01 → `.is-cap-ok`(0.46s)·동료 1마리 · rand 0.99 → `.is-cap-fail`(0.42s)·실패 토스트 | 실브라우저 | 통과 |
+| | `lite` 밀도 — 자동 판정 중 플래시 없음 · `.flash-layer display:none` · `DS.stageFlash('crit'/'break'/'nope')` 모두 `false`·클래스 미부착 · 셰이크 없음 | 실브라우저 | 통과 |
+| **T39.14~15. 반응형·정적 (4)** | 360×780 / 390×844 / 430×932 — 가로 넘침 0 · 문서 스크롤 0 · 주요 컨테이너 뷰포트 안 · 먼 실루엣/바닥선 폭=화면 폭 · 스킬 3칸 넘침 0 · 스탠스 한 줄 · Dock 엠블럼 8개 · 콘솔 에러 0 (각 1항목) | rect sweep | 통과 |
+| | 정적 점검 — `DS.DOCK_ICONS` 8종 모두 인라인 SVG(24×24·`<text>` 없음) · `<img>` 0 · 외부 http 링크·스크립트 0 · 무대/플래시 요소 7개 · `DS.stageFlash` 함수 · `FLASH_MS` 4종(320/520/460/420) · 자동 버튼 자식 2개 · 배너 "클레이 숲 1층" | DOM | 통과 |
+
+**합계: 420 / 420 통과 (기존 403 + 신규 17) · 콘솔/페이지 에러 0건**
+
+**캡처 (모두 360×780 · DPR 2 = 720×1560 px, `assets/`)**
+
+| 파일 | 크기 | 내용 |
+|---|---|---|
+| `ch08ui-main-stage.png` | 596,802 B | `운디네 해안 - 2층` [사냥] 메인 — 풀블리드 무대(달무리·해안 절벽·파도·바닥선 발광) · 기사/운디네 정령 발밑 접지 광원 · 둥근 이름표에 `약점 흙` + 100% 분홍 브레이크 바 + `BREAK!` 배지 + `BREAK!` 팝업 · `강타` 쿨타임 `2.5s`(금빛 진행 바) · 슬림 HUD 한 줄(HP 120/188 · MP 39/46 · EXP 20/95) · 엠블럼 Dock(자동 사냥 OFF · `지금 포획 가능!` 금빛 포획 · 균형/보존/공세) |
+| `ch08ui-settings-toast.png` | 501,301 B | `[설정]` 탭 — `효과음: 꺼짐` 토스트가 **상단(y 90~119)** 캡슐로 떠 있고, 하단 통계 카드(처치한 몬스터 12 · 포획 성공 5)와 탭바를 전혀 덮지 않는다(Ch.07-B 버그 수정 증거). 클레이 숲 무대(먼 소나무 실루엣 · 동료 2마리 · `약점 불` 배지) |
+
+시각적 특이사항: ① 1번 캡처의 `BREAK!` 팝업은 이름표 바로 아래·스프라이트 머리 위에 뜨고 약 1초 뒤 사라진다(4초 브레이크 중 0.23초 시점). ② 1번 캡처에서 `강타` 슬롯은 쿨타임(2.5s)이라 엠블럼·이름이 숨고 숫자+진행 바만 보인다 — 의도된 쿨타임 규칙 그대로. ③ 두 캡처 모두 문서 스크롤 0·가로 넘침 0·콘솔 에러 0.
+
+---
+
+## 수정 사항 (Ch.08-UI 개발 중 잡은 문제)
+
+| 번호 | 수정 전 | 수정 후 | 이유 |
+|---|---|---|---|
+| 1 | 무대가 20px 커지자 `T14.3a/b`·`T25.8` 실패 — 팝업이 이름표 **위**로 뒤집힘 | `popup()` 임시 측정 시 `bottom:auto`(실제 글자 높이 dh) + 위로 보내는 조건 `tagTop >= dh + POPUP_RISE + 8` | 원래 `.popup` 은 `bottom: calc(100% - 6px)` + 인라인 `top:0` 이라 **상자 높이가 6px** 로 잡혔다. 이름표 위 여유(46px)가 6+34 를 넘는 순간 뒤집혔다. 실제 높이를 재고 여유 8px 를 더해 360×780 에서는 항상 이름표 아래, 390×844 이상에서는 위로 가게 정리 |
+| 2 | `.far-coast` 가 숲에서도 `display:block` | `.stage-far .far-coast { display:none }` 등 선택자 구체성 보정 | `.stage-far .far { display:block }` 이 더 구체적이라 `.far-coast` 규칙이 밀렸다 |
+| 3 | 쿨타임 중인데 엠블럼이 `opacity .38` 로 남음(MP 부족과 동시 상태) | `.skill.cooling .s-ico, .skill.cooling.nomp .s-ico { opacity:0; filter:none }` 추가 | `.skill.nomp .s-ico`(뒤)가 `.skill.cooling .s-ico`(앞)를 덮었다 — 쿨타임 숫자만 선명하게 |
+| 4 | `BREAK!` 배지가 이름표 위 2px 겹침 | `top: -14px → -17px` | 이름표를 둥근 유리판으로 바꾸며 여백을 다시 맞춤 |
+| 5 | `MP 부족` 모서리 배지가 스킬명 글자 윗부분을 가림 | `top:-3px right:-2px · 7px/9px · padding 1px 4px` | 배지가 글자 위가 아니라 모서리 리본처럼 붙어 이름을 가리지 않는다 |
+| 6 | (테스트) T39.6 `h: NaN`·`content: "normal"` | rect 헬퍼의 필드명(`r.h`) · 의사요소 헬퍼 `getComputedStyle(el, pseudo)` 수정 | 테스트 작성 실수(단일 인자 헬퍼) |
+| 7 | (테스트) T39.7 자동 사냥 버튼이 "자동 사냥 OFF" | 픽스처 `auto=True` | 자동 ON 금빛 상태를 검증하려면 ON 세이브여야 했다 |
+| 8 | `T14.3a` 가 한 번 실패(통과→실패) — `battleTop 90` · `battleH 328` · `statusTop 416` 로 반올림이 어긋남 | `#topbar { height: 34px; padding: 0 10px }` 정수 높이 고정 | 상단 바 높이를 폰트 줄높이에 두어 33.59px 처럼 소수점이 됐고, `Math.round` 로 비교하는 `statusTop >= battleTop + battleH - 1.5` 가 0.5px 차이로 흔들렸다. 정수 높이로 고정해 결정적으로 통과 |
+
+---
+
+## 배운 점 · 메모 (Ch.08-UI)
+
+- **스킨 리팩토링의 안전망은 "치수·색·문턱값"을 읽는 테스트다** — 403 테스트는 높이 46·로그 54/52·쿨타임 숫자 중앙(오차 1px)·`.bg-dim` 색·`#battle` 배경색·스탠스 23px/요약 ≤14px 처럼 화면의 "숫자"를 많이 읽는다. 이번엔 CSS 를 **덮어쓰기(override) 섹션 하나로 모으고** 그 값들을 건드리지 않아, 단언문 변경을 **타이틀 1곳**으로 끝냈다.
+- **레이아웃 여유를 늘리면 숨은 전제가 깨질 수 있다** — 세로 20px 를 확보하자 팝업의 "이름표 위/아래" 분기가 뒤집혔다. 항상 6px 이던 팝업 상자 높이(bottom 고정 + top 인라인)가 원인이었다. **픽셀 측정이 틀려 있으면 조건도 틀린다** — 이번에 함께 고쳤다.
+- **버그 수정도 같은 자리에서 증명한다** — 토스트를 상단으로 옮기는 것만으로 끝내지 않고, `[설정]` 통계 카드·탭바·바텀시트와의 **bbox 겹침 0**(T39.8~9), 바텀시트 [닫기] 버튼 `elementFromPoint` 간섭 0 까지 자동으로 잡아 두었다.
+- **인라인 SVG 는 `textContent` 를 건드리지 않는다** — `<text>` 없는 SVG 는 버튼 `textContent` 에 섞이지 않아, `autoBtn.textContent === '자동 사냥 ON'` 같은 기존 단언을 그대로 지킬 수 있었다(`renderAuto()` 는 `.auto-label` 만 갱신).
+- **360×780은 HUD 한 줄이면 20px 이 남는다** — 세로 3줄 HP/MP/EXP 를 한 줄 3분할 얇은 트랙으로 바꾸니 상태 바가 99→80px 로 줄어 전투 무대가 306→326px 로 커졌다. 무대 비중은 "새 요소"가 아니라 "HUD 압축"에서 나온다.
+
+---
+
+## 다음 할 일 (Ch.08-UI 뒤)
+
+- [ ] 실기기 피드백 반영 — 새 스킨의 터치감(포획 버튼 12px 둥근 모서리 · 스탠스 23px 높이) · 상단 토스트 위치가 상태 바/노치와 겹치지 않는지(iPhone safe-area)
+- [ ] 2차 UI 후보 — 몬스터 등장 시 원경 실루엣 패럴랙스 · 포획 성공 시 무대 파티클 · `[가방]/[동료]/[장비]` 탭 카드 스킨 통일
+- [ ] 8장-B 후보 — 브레이크 중 포획 확률 보정(+15%) 옵션/스탠스 (1차 `Ch.08-A` 는 `CAPTURE_BONUS = 0` 유지 — 사용자 확정)
+- [ ] 실기기 피드백 반영 — 약점 배지 글자 크기 · 브레이크 4초 체감 길이 · `break_hit`/`break_stun` 소리 크기·음색
+- [ ] 새 스킬 후보 — 대지 속성 공격, 브레이크 게이지 추가 누적 스킬 · 동료 HP·피격·쓰러짐 · 가방 장비 비교 · 룬워드 조합 규칙
+- [ ] 3층 이후 던전·보스, 층별 첫 클리어 보상 · BGM(층별 루프 · `[설정]` 볼륨) · GitHub Pages 켜기(폰에서 바로 열기)
