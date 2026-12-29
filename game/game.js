@@ -58,6 +58,19 @@
   var CRIT_MULT = 1.6;            // Ch.02: 치명타 배율 1.6배 (기본 공격·스킬 공통)
   var BATTLE_SHAKE_MS = 120;      // Ch.02: 전투 창 전용 셰이크 지속(80~140ms)
 
+  /* Ch.08-UI: Dock 아이콘 — 외부 이미지 0개, 인라인 미니 SVG(24×24 viewBox · currentColor).
+     자동 사냥·포획·전술 스탠스·스킬 3칸의 엠블럼으로 쓴다. <text> 요소가 없어 버튼 textContent 에는 섞이지 않는다. */
+  var DOCK_ICONS = {
+    strike: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.5l2.6 2.6v8.4l-2.6 2.6-2.6-2.6V5.1z" fill="currentColor"/><path d="M6.5 15.2h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 15.2v5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9.4 21h5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.6 2.2c.7 3.8 4.8 5.4 4.8 10a5.4 5.4 0 0 1-10.8 0c0-2.1 1-3.4 2.1-4.5.3 1.5 1 2.4 1.8 2.9-.2-3.1.9-6 2.1-8.4z" fill="currentColor"/><path d="M12 14.2c1.3.9 1.9 1.9 1.9 3a1.9 1.9 0 0 1-3.8 0c0-1.1.7-2.1 1.9-3z" fill="rgba(0,0,0,.35)"/></svg>',
+    heal: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.6 3.6h4.8v6h6v4.8h-6v6H9.6v-6h-6V9.6h6z" fill="currentColor"/></svg>',
+    auto: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19.6 4.2v5.2h-5.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8.2l3.4 6.2h-6.8z" fill="currentColor"/></svg>',
+    capture: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.6l8.6 9.4-8.6 9.4-8.6-9.4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.2 9.3l9.6 5.4M16.8 9.3l-9.6 5.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    balanced: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.4a8.6 8.6 0 0 1 0 17.2z" fill="currentColor"/></svg>',
+    conserve: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l7.4 3v6.1c0 4.2-3.1 7.4-7.4 9.2-4.3-1.8-7.4-5-7.4-9.2V5.8z" fill="currentColor"/><path d="M12 7.2v9" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="2" stroke-linecap="round"/></svg>',
+    aggressive: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.4 2.2L4.8 13.4h5.7l-1 8.4 8.7-11.8h-5.8z" fill="currentColor"/></svg>'
+  };
+
   /* Ch.05-B: 모바일 UX — 전투 로그 · 팝업/이펙트 좌표 클램프 · 이펙트 밀도 */
   var LOG_MAX = 30;               // 메모리·저장에 남기는 최근 로그 수 (전체 기록 시트에서 스크롤해 본다)
   var LOG_LINES = 3;              // 전투 창 아래에 늘 보이는 최근 로그 줄 수(고정 높이 유지)
@@ -571,6 +584,7 @@
     RT.acc.mon = 0;   /* 반격 타이머를 비우고 브레이크 동안 멈춘다(지연) */
     sfx('break_stun');   /* Ch.08-A: 브레이크 발동 전용 훅(쿨다운 200ms) */
     battleShake();
+    stageFlash('break');   /* Ch.08-UI: 브레이크 발동 플래시 훅 */
     pushLog('[브레이크] ' + m.def.name + ' BREAK! 4초간 받는 피해 +30%', 'break');
     popup('mon', 'BREAK!', 'break');
     renderBars();
@@ -588,6 +602,7 @@
   function damageMonster(dmg, kind, text, quietLog) {
     var m = RT.monster;
     if (!m) return;
+    if (String(kind || '').indexOf('crit') >= 0) stageFlash('crit');   /* Ch.08-UI: 치명타 순간 플래시 훅(기사·동료 공통) */
     m.hp = Math.max(0, m.hp - dmg);
     popup('mon', text || String(dmg), kind);
     shake('mon');
@@ -842,6 +857,7 @@
 
     if (Math.random() < chance) {
       sfx('capture_ok');   /* Ch.07-B: 포획 성공·중복 조각 변환 — 상승 아르페지오 */
+      stageFlash('cap-ok');   /* Ch.08-UI: 포획 성공 판정 플래시 훅 */
       var name = def.name;
       var existing = S.companions.filter(function (c) { return c.monsterId === def.id; })[0];
       if (existing) {
@@ -875,6 +891,7 @@
       save();
     } else {
       sfx('capture_fail');   /* Ch.07-B: 포획 실패·환급 — 내려가는 두 음 */
+      stageFlash('cap-fail');   /* Ch.08-UI: 포획 실패 판정 플래시 훅 */
       /* 실패: 비용 50% 환급 — 골드로 냈으면 골드 절반, 아이템으로 냈으면 같은 금액을 골드로 보전 */
       var refund = Math.floor(costG * CAPTURE_REFUND_RATE);
       S.gold += refund;
@@ -1042,6 +1059,15 @@
   function renderTop() {
     var r = regionOf(S.region);
     $('regionName').textContent = r.label;
+    /* Ch.08-UI: 지역 배너 워터마크 — "클레이 숲 - 1층" → 무대 배경의 큰 제목(클레이 숲) + 부제(1층) */
+    var bm = $('stageBannerMain'), bs = $('stageBannerSub');
+    if (bm && bs) {
+      var parts = String(r.label).split(' - ');
+      var mainTxt = parts[0] || r.label;
+      var subTxt = parts.length > 1 ? parts.slice(1).join(' ') : '';
+      if (bm.textContent !== mainTxt) bm.textContent = mainTxt;
+      if (bs.textContent !== subTxt) bs.textContent = subTxt;
+    }
     $('app').setAttribute('data-region', S.region);
     $('app').setAttribute('data-floor', String(r.floor));   /* Ch.04-B: 층(지역) 전환 동기화 표식 */
     $('app').setAttribute('data-fx-density', S.fxDensity === 'lite' ? 'lite' : 'full');   /* Ch.05-B: 이펙트 밀도 표식(간소화 CSS) */
@@ -1198,11 +1224,15 @@
 
   function buildSkills() {
     var bar = $('skillBar');
+    /* Ch.08-UI: 스킬 슬롯 = 엠블럼(인라인 SVG) + 이름/MP 2줄 조합의 Dock 버튼. 쿨타임 오버레이(.cd)·숫자(.cdnum) 구조는 그대로 */
     bar.innerHTML = SKILLS.map(function (sk) {
       return (
         '<button type="button" class="skill" data-skill="' + sk.id + '" title="' + sk.desc + '">' +
+        '<span class="s-ico" aria-hidden="true">' + (DOCK_ICONS[sk.id] || '') + '</span>' +
+        '<span class="s-body">' +
         '<span class="sname">' + sk.name + '</span>' +
         '<span class="smeta"><span class="mp">MP ' + sk.mp + '</span> · ' + (sk.cd / 1000) + '초</span>' +
+        '</span>' +
         '<span class="cd" style="height:0%"></span>' +
         '<span class="cdnum" style="display:none">0</span>' +
         '</button>'
@@ -1363,6 +1393,7 @@
     d.style.visibility = 'hidden';
     d.style.left = '0px';
     d.style.top = '0px';
+    d.style.bottom = 'auto';   /* Ch.08-UI: bottom 고정(.popup 의 calc(100% - 6px))을 풀어 실제 글자 높이를 잰다 — 예전엔 상자 높이가 6px 으로 잡혀 이름표 위/아래 판단이 부정확했다 */
     layer.appendChild(d);
     var dw = d.offsetWidth, dh = d.offsetHeight;
     var cx = (r.left - b.left) + r.width / 2 + (Math.random() * 48 - 24);
@@ -1370,7 +1401,8 @@
     var tagTop = tagEl ? (tagEl.getBoundingClientRect().top - b.top) : (r.top - b.top - 4);
     var tagBottom = tagEl ? (tagEl.getBoundingClientRect().bottom - b.top) : (r.top - b.top);
     var top;
-    if (tagTop >= dh + POPUP_RISE) {
+    /* Ch.08-UI: 실제 글자 높이(dh)를 재므로 이름표 위로 띄울 여유가 "떠오르는 거리 + 8px" 만큼 있을 때만 위로 보낸다 — 없으면 이름표 바로 아래 */
+    if (tagTop >= dh + POPUP_RISE + 8) {
       top = tagTop - dh - 2;                                    /* 이름표 바로 위 */
     } else {
       top = tagBottom + 2;                                      /* 이름표 바로 아래(스프라이트 머리 위) */
@@ -1411,6 +1443,23 @@
     el.classList.add('shake');
     clearTimeout(battleShakeTimer);
     battleShakeTimer = setTimeout(function () { el.classList.remove('shake'); }, BATTLE_SHAKE_MS + 10);
+  }
+
+  /* ---------------- Ch.08-UI: 모션·피드백 플래시 훅 ----------------
+     치명타(crit) · 브레이크(break) · 포획 판정(cap-ok / cap-fail) 순간 #flashLayer 에 CSS 클래스를 토글한다.
+     셰이크(#battle.shake)와 분리된 레이어라 상·하단 UI 는 그대로 고정된다. 간소화(lite) 밀도에서는 끈다. */
+  var FLASH_MS = { crit: 320, break: 520, 'cap-ok': 460, 'cap-fail': 420 };
+  var flashTimer = 0;
+  function stageFlash(kind) {
+    if (S.fxDensity === 'lite') return false;
+    var layer = $('flashLayer');
+    if (!layer || !FLASH_MS[kind]) return false;
+    layer.classList.remove('is-crit', 'is-break', 'is-cap-ok', 'is-cap-fail');
+    void layer.offsetWidth;
+    layer.classList.add('is-' + kind);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { layer.classList.remove('is-' + kind); }, FLASH_MS[kind]);
+    return true;
   }
 
   function fxCenter(el) {
@@ -2563,7 +2612,11 @@
 
   function renderAuto() {
     var btn = $('autoBtn');
-    btn.textContent = S.auto ? '자동 사냥 ON' : '자동 사냥 OFF';
+    /* Ch.08-UI: 버튼 안에 엠블럼(.auto-ico)이 있으므로 라벨만 갈아 끼운다 — textContent 는 그대로 '자동 사냥 ON/OFF' */
+    var label = btn.querySelector('.auto-label');
+    var txt = S.auto ? '자동 사냥 ON' : '자동 사냥 OFF';
+    if (label) label.textContent = txt;
+    else btn.textContent = txt;
     btn.classList.toggle('on', S.auto);
     btn.setAttribute('aria-pressed', S.auto ? 'true' : 'false');
   }
@@ -2575,6 +2628,11 @@
     UI.backupAt = readBackupAt();   /* Ch.06: 마지막 백업 시각 불러오기 */
     document.querySelectorAll('[data-icon]').forEach(function (el) {
       el.innerHTML = DS.spriteSvg(el.getAttribute('data-icon'));
+    });
+    /* Ch.08-UI: Dock 엠블럼(자동 사냥·포획·스탠스) 인라인 SVG 채우기 */
+    document.querySelectorAll('[data-ico]').forEach(function (el) {
+      var key = el.getAttribute('data-ico');
+      if (DOCK_ICONS[key]) el.innerHTML = DOCK_ICONS[key];
     });
     $('heroSprite').innerHTML = DS.spriteSvg('knight');
     buildSkills();
@@ -2606,6 +2664,10 @@
   DS.Weakness = window.DSWeakness || null;
   DS.BreakGauge = window.DSBreakGauge || null;
   DS.StancePolicy = window.DSStancePolicy || null;
+  /* Ch.08-UI: 모션·피드백 플래시 훅 공개(테스트·문서 검증용) */
+  DS.stageFlash = stageFlash;
+  DS.FLASH_MS = FLASH_MS;
+  DS.DOCK_ICONS = DOCK_ICONS;
   DS.STANCE_IDS = (window.DSStancePolicy && window.DSStancePolicy.STANCES) ? window.DSStancePolicy.STANCES.slice() : ['balanced'];
   DS.STANCE_RULES = (window.DSStancePolicy && window.DSStancePolicy.RULES) ? window.DSStancePolicy.RULES : {};
 

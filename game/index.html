@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d17">
-<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.08-A)">
-<title>다크 스토리 RPG · Ch.08-A</title>
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.08-UI)">
+<title>다크 스토리 RPG · Ch.08-UI</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,11 +29,35 @@
     <div class="bg-tiles" aria-hidden="true"></div>
     <!-- Ch.02: 바닥 타일 위에 어두운 톤 한 겹 — 캐릭터·데미지 숫자 대비 보정 -->
     <div class="bg-dim" aria-hidden="true"></div>
+    <!-- Ch.08-UI: 풀블리드 전투 무대 — 하늘 빛 레이어 + 지역 배너 워터마크(지역명이 배경으로 통합된다) -->
+    <div class="stage-sky" aria-hidden="true"></div>
+    <div class="stage-banner" aria-hidden="true">
+      <span class="stage-banner-main" id="stageBannerMain">클레이 숲</span>
+      <span class="stage-banner-sub" id="stageBannerSub">1층</span>
+    </div>
     <div class="bg-veil" aria-hidden="true"></div>
     <div class="bg-mist" aria-hidden="true"></div>
     <div class="bg-dust" aria-hidden="true"></div>
 
     <div class="fighters">
+      <!-- Ch.08-UI: 원경 실루엣(숲 안개 / 해안 파도) — 발밑 바닥선 위에 걸쳐 무대 깊이를 만든다. 기사(z1)보다 아래(z0) -->
+      <div class="stage-far" aria-hidden="true">
+        <svg class="far far-forest" viewBox="0 0 360 130" preserveAspectRatio="none" focusable="false">
+          <path class="far-hill" d="M0 130 L0 104 C40 92 70 98 110 94 C150 90 180 100 220 96 C260 92 300 98 360 90 L360 130 Z"/>
+          <path class="far-trees" d="M-10 118 L-0.9 72.8 L8.3 118 Z M8.3 118 L16.9 77.9 L25.5 118 Z M25.5 118 L34 87.1 L42.4 118 Z M42.4 118 L55.4 87.8 L68.4 118 Z M68.4 118 L79.6 82.8 L90.8 118 Z M90.8 118 L101.1 82.1 L111.3 118 Z M111.3 118 L120.3 75.4 L129.2 118 Z M129.2 118 L137.7 87.3 L146.1 118 Z M146.1 118 L154.2 86.7 L162.3 118 Z M162.3 118 L172.4 74 L182.4 118 Z M182.4 118 L192.3 89.7 L202.2 118 Z M202.2 118 L211.5 72.2 L220.8 118 Z M220.8 118 L229.1 79.6 L237.4 118 Z M237.4 118 L247.3 78.8 L257.2 118 Z M257.2 118 L266.9 78.2 L276.6 118 Z M276.6 118 L287.1 79 L297.6 118 Z M297.6 118 L310.1 80.4 L322.6 118 Z M322.6 118 L331.3 90.7 L340 118 Z M340 118 L352.7 82.2 L365.5 118 Z M365.5 118 L374.4 73.1 L383.4 118 Z"/>
+          <path class="far-near" d="M-14 120 L0.5 59.6 L14.9 120 Z M10.9 120 L27.2 72 L43.5 120 Z M39.5 120 L52.7 55.4 L65.8 120 Z M61.8 120 L73.6 58.6 L85.4 120 Z M81.4 120 L93 60.7 L104.6 120 Z M100.6 120 L115.8 53.4 L131 120 Z M127 120 L143.1 65.9 L159.1 120 Z M155.1 120 L167.3 75.8 L179.5 120 Z M175.5 120 L189.7 65.7 L203.9 120 Z M199.9 120 L211.3 54.7 L222.7 120 Z M218.7 120 L232.8 60.4 L246.8 120 Z M242.8 120 L255.1 73.2 L267.4 120 Z M263.4 120 L274.5 70.4 L285.6 120 Z M281.6 120 L294.2 68.1 L306.8 120 Z M302.8 120 L316 56.6 L329.3 120 Z M325.3 120 L341.7 75.1 L358 120 Z M354 120 L367.4 75.3 L380.8 120 Z"/>
+        </svg>
+        <svg class="far far-coast" viewBox="0 0 360 130" preserveAspectRatio="none" focusable="false">
+          <circle class="far-moon-halo" cx="288" cy="30" r="27"/>
+          <circle class="far-moon" cx="288" cy="30" r="12"/>
+          <path class="far-cliff" d="M0 130 L0 80 L14 74 L26 86 L40 82 L54 98 L72 106 L72 130 Z"/>
+          <path class="far-cliff r" d="M360 130 L360 72 L346 76 L332 88 L318 94 L302 106 L284 114 L284 130 Z"/>
+          <path class="far-wave w1" d="M0 100 Q30 93 60 100 T120 100 T180 100 T240 100 T300 100 T360 100 L360 130 L0 130 Z"/>
+          <path class="far-wave w2" d="M0 111 Q30 104 60 111 T120 111 T180 111 T240 111 T300 111 T360 111 L360 130 L0 130 Z"/>
+        </svg>
+      </div>
+      <!-- Ch.08-UI: 바닥 레이어 — 발밑 접지선(지평선) + 바닥면. 스프라이트·동료가 같은 바닥에 서 있는 느낌 -->
+      <div class="stage-floor" aria-hidden="true"><i class="floor-line"></i></div>
       <!-- Ch.03: 편성된 동료(최대 2마리)가 기사 뒤/옆에 서는 레이어. .fighters 안, 기사(z1)보다 아래(z0) -->
       <div id="allyLayer" aria-hidden="true"></div>
       <div class="fighter hero" id="heroFighter">
@@ -76,10 +100,13 @@
     <div id="fxLayer" aria-hidden="true"></div>
     <!-- Ch.02: 데미지 팝업 레이어 — 이펙트보다 위에 숫자가 또렷하게 남는다 -->
     <div id="popupLayer" aria-hidden="true"></div>
+    <!-- Ch.08-UI: 모션·피드백 플래시 레이어 — 치명타 · 포획 판정 · 브레이크 순간의 화면 플래시 훅(클래스 토글) -->
+    <div id="flashLayer" class="flash-layer" aria-hidden="true"></div>
 
     <div class="battle-controls">
-      <button type="button" id="autoBtn" class="btn auto on" aria-pressed="true">자동 사냥 ON</button>
+      <button type="button" id="autoBtn" class="btn auto on" aria-pressed="true"><span class="dock-emblem auto-ico" data-ico="auto" aria-hidden="true"></span><span class="auto-label">자동 사냥 ON</span></button>
       <button type="button" id="captureBtn" class="btn capture" disabled>
+        <span class="dock-emblem cap-ico" data-ico="capture" aria-hidden="true"></span>
         <span class="cap-label">포획 시도</span>
         <span class="capture-hint" id="captureHint">35% 이하 가능</span>
       </button>
@@ -88,9 +115,9 @@
     <!-- Ch.08-A: 자동 사냥 전술 스탠스 — 3분할 세그먼트(균형 · 보존 · 공세) + 현재 스탠스 한 줄 요약 -->
     <div class="stance-bar" id="stanceBar" role="group" aria-label="전술 스탠스">
       <div class="stance-seg" id="stanceSeg">
-        <button type="button" class="stance-btn is-on" data-stance="balanced" aria-pressed="true">균형</button>
-        <button type="button" class="stance-btn" data-stance="conserve" aria-pressed="false">보존</button>
-        <button type="button" class="stance-btn" data-stance="aggressive" aria-pressed="false">공세</button>
+        <button type="button" class="stance-btn is-on" data-stance="balanced" aria-pressed="true"><span class="st-ico" data-ico="balanced" aria-hidden="true"></span>균형</button>
+        <button type="button" class="stance-btn" data-stance="conserve" aria-pressed="false"><span class="st-ico" data-ico="conserve" aria-hidden="true"></span>보존</button>
+        <button type="button" class="stance-btn" data-stance="aggressive" aria-pressed="false"><span class="st-ico" data-ico="aggressive" aria-hidden="true"></span>공세</button>
       </div>
       <div class="stance-summary" id="stanceSummary" aria-live="polite">HP 45% 이하 치유 · 화염→강타 · 35% 그물 자동 포획</div>
     </div>
