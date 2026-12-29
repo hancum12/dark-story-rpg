@@ -41,6 +41,10 @@
   var POPUP_MAX_LITE = 4;         // 간소화 모드에서 동시에 남기는 최대 팝업 수
   var FX_DENSITY_MODES = ['full', 'lite'];   // 이펙트 밀도 옵션(기본 · 간소화)
 
+  /* Ch.06: 세이브 백업·복원 바텀시트 */
+  var BACKUP_AT_KEY = 'dark_story_rpg_last_backup_v1';   // 마지막 백업 시각(ms) — 세이브 스키마와 분리해 따로 저장
+  var SAVE_SHEET_TABS = ['export', 'import'];           // 바텀시트 탭(내보내기 · 불러오기)
+
   /* Ch.04-A: 동료 역할별 성장 모델
      · atk(공격형 · 슬라임 계열 등) : 기본 2.6초 축, 레벨업 시 공격력이 뚜렷하게 상승
      · spd(속도형 · 늑대 계열 등)   : 기본 3.3초 축, 레벨업 시 공격 주기 미세 단축(하한선 유지) + 치명 확률 보정 */
@@ -80,7 +84,8 @@
   }
 
   var S = defaultState();
-  /* Ch.05-B: UI 상태 — 탭 · 기록 시트 · 초기화 모달 · 백업/복원 입력값(패널을 다시 그려도 보존) */
+  /* Ch.05-B: UI 상태 — 탭 · 기록 시트 · 초기화 모달 · 백업/복원 입력값(패널을 다시 그려도 보존)
+     Ch.06: 백업·복원 바텀시트 상태(saveSheet · saveTab)와 실시간 검증 결과(importValid · importInfo) 추가 */
   var UI = {
     tab: 'hunt',
     logOpen: false,
@@ -89,10 +94,19 @@
     exportText: '',
     exportMsg: '',
     exportErr: false,
+    saveSheet: false,
+    saveTab: 'export',
+    backupAt: 0,
     importText: '',
     importMsg: '',
-    importErr: false
+    importErr: false,
+    importValid: false,
+    importInfo: null
   };
+
+  /* Ch.06: 바텀시트 히스토리 연동 — 열 때 history 한 칸을 쌓고, 모바일 뒤로가기(popstate)로 시트만 닫는다 */
+  var sheetHistoryPushed = false;
+  var sheetBackPending = false;
 
   var RT = {
     monster: null,
@@ -1343,15 +1357,27 @@
       '</div>';
   }
 
-  /* Ch.05-B: [설정] 탭 — 수동 저장·초기화 + 이펙트 밀도(기본/간소화) + 세이브 JSON 백업·복원 */
+  /* Ch.06: [설정] 탭 — 수동 저장·초기화 + 이펙트 밀도(기본/간소화) + 세이브 요약 카드와 [백업·복원 열기] 버튼.
+     Ch.05-B 의 인라인 JSON textarea · 버튼 4개는 바텀시트(#saveSheet)로 옮겼다(탭이 좁아 스크롤이 길던 문제 해소). */
+  function fmtClock(ms) {
+    if (!ms) return '없음';
+    var d = new Date(ms);
+    var now = new Date();
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    var sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    return sameDay ? hm : ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + hm;
+  }
+
+  function fmtSavedAt(ms) {
+    if (!ms) return '아직 없음';
+    var d = new Date(ms);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
+
   function panelSettings() {
-    var last = S.savedAt ? new Date(S.savedAt) : null;
-    var time = last
-      ? ('0' + last.getHours()).slice(-2) + ':' + ('0' + last.getMinutes()).slice(-2) + ':' + ('0' + last.getSeconds()).slice(-2)
-      : '아직 없음';
+    var time = fmtSavedAt(S.savedAt);
     var lite = S.fxDensity === 'lite';
-    var exportMsg = '<div class="save-msg' + (UI.exportErr ? ' err' : '') + '" id="exportMsg" role="status">' + escapeHtml(UI.exportMsg) + '</div>';
-    var importMsg = '<div class="save-msg' + (UI.importErr ? ' err' : '') + '" id="importMsg" role="status">' + escapeHtml(UI.importMsg) + '</div>';
+    var r = regionOf(S.region);
     return (
       '<div class="setrow">' +
       '<button class="mini gold" type="button" data-act="save" style="flex:1">수동 저장</button>' +
@@ -1361,8 +1387,9 @@
       '<div class="cell">처치한 몬스터<b>' + (S.stats.kills || 0) + '</b></div>' +
       '<div class="cell">포획 성공<b>' + (S.stats.captures || 0) + '</b></div>' +
       '<div class="cell">쓰러진 횟수<b>' + (S.stats.deaths || 0) + '</b></div>' +
-      '<div class="cell">마지막 저장<b>' + time + '</b></div>' +
+      '<div class="cell">마지막 저장<b id="lastSavedCell">' + time + '</b></div>' +
       '</div>' +
+      '<div class="card-desc" style="margin-top:7px">전투 창 아래 로그를 탭하면 최근 30줄의 전체 전투 기록이 열린다. 진행 상황은 바뀔 때마다 자동으로 저장된다. 저장 위치는 이 브라우저의 localStorage(‘' + SAVE_KEY + '’)이다.</div>' +
       '<div class="set-sec" id="fxDensitySec">' +
       '<div class="set-sec-title">이펙트 밀도</div>' +
       '<div class="seg" role="group" aria-label="이펙트 밀도">' +
@@ -1372,26 +1399,19 @@
       '<div class="card-desc">간소화: 불티·치유 파티클을 줄이고 화면 흔들림을 꺼 팝업이 겹쳐도 시야가 깔끔하다.</div>' +
       '</div>' +
       '<div class="set-sec" id="saveBackupSec">' +
-      '<div class="set-sec-title">세이브 백업 · 복원 (JSON)</div>' +
-      '<div class="setrow">' +
-      '<button class="mini gold" type="button" data-act="export" style="flex:1">JSON 내보내기</button>' +
-      '<button class="mini" type="button" data-act="download" style="flex:1">파일로 저장</button>' +
+      '<div class="set-sec-title">세이브 백업 · 복원</div>' +
+      '<div class="save-summary" id="saveSummaryCard">' +
+      '<div class="ss-head">' +
+      '<span class="ss-lv" id="saveSummaryLv">Lv.' + S.level + '</span>' +
+      '<span class="ss-gold" id="saveSummaryGold">' + S.gold + ' G</span>' +
+      '<span class="ss-allies" id="saveSummaryAllies">동료 ' + S.companions.length + '마리</span>' +
       '</div>' +
-      '<textarea id="saveExportText" class="save-text" readonly aria-label="내보낸 세이브 JSON" placeholder="JSON 내보내기를 누르면 여기에 세이브가 표시된다">' + escapeHtml(UI.exportText) + '</textarea>' +
-      '<div class="setrow" style="margin-top:5px">' +
-      '<button class="mini" type="button" data-act="copy-export" id="copyExportBtn" style="flex:1">복사</button>' +
-      '<button class="mini" type="button" data-act="clear-export" style="flex:1">지우기</button>' +
+      '<div class="ss-row"><span class="ss-k">현재 층</span><span class="ss-v" id="saveSummaryFloor">' + escapeHtml(r.label) + '</span></div>' +
+      '<div class="ss-row"><span class="ss-k">최종 저장</span><span class="ss-v" id="saveSummarySavedAt">' + time + '</span></div>' +
+      '<div class="ss-row"><span class="ss-k">최종 백업</span><span class="ss-v" id="saveSummaryBackupAt">' + escapeHtml(fmtClock(UI.backupAt)) + '</span></div>' +
       '</div>' +
-      exportMsg +
-      '<textarea id="saveImportText" class="save-text" aria-label="불러올 세이브 JSON" placeholder="백업한 JSON을 여기에 붙여넣고 [불러오기]">' + escapeHtml(UI.importText) + '</textarea>' +
-      '<div class="setrow" style="margin-top:5px">' +
-      '<button class="mini gold" type="button" data-act="import" style="flex:1">불러오기</button>' +
-      '<label class="mini file-btn" style="flex:1">파일 선택<input type="file" id="saveImportFile" accept=".json,application/json" hidden></label>' +
-      '</div>' +
-      importMsg +
-      '<div class="card-desc" style="margin-top:6px">잘못된 JSON은 기존 세이브를 건드리지 않고 오류만 알린다. 불러오기는 기존 스키마로 정규화해 안전하게 복원한다.</div>' +
-      '</div>' +
-      '<div class="card-desc" style="margin-top:7px">전투 창 아래 로그를 탭하면 최근 30줄의 전체 전투 기록이 열린다. 진행 상황은 바뀔 때마다 자동으로 저장된다. 저장 위치는 이 브라우저의 localStorage(‘' + SAVE_KEY + '’)이다.</div>'
+      '<button class="mini gold ss-open-btn" type="button" id="openSaveSheetBtn" data-act="open-save-sheet">백업·복원 열기</button>' +
+      '</div>'
     );
   }
 
@@ -1422,21 +1442,249 @@
     return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
   }
 
-  function doExport() {
+  /* ---------------- Ch.06: 세이브 백업·복원 바텀시트 ---------------- */
+  /* 마지막 백업 시각 — 세이브 스키마(localStorage dark_story_rpg_save_v1)와 분리된 보조 키에 저장한다 */
+  function readBackupAt() {
+    try {
+      var v = Number(localStorage.getItem(BACKUP_AT_KEY));
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) { return 0; }
+  }
+
+  function exportMetaText() {
+    return '현재 세이브 · Lv.' + S.level + ' · ' + S.gold + ' G · 동료 ' + S.companions.length + '마리 · ' + regionOf(S.region).label;
+  }
+
+  function refreshExportMeta() {
+    var meta = $('exportMeta');
+    if (meta) meta.textContent = exportMetaText() + ' · 최종 백업 ' + fmtClock(UI.backupAt);
+  }
+
+  /* 복사·파일 저장에 성공하면 마지막 백업 시각을 기록한다(설정 요약 카드에 표시) */
+  function markBackup() {
+    UI.backupAt = Date.now();
+    try { localStorage.setItem(BACKUP_AT_KEY, String(UI.backupAt)); } catch (e) {}
+    refreshExportMeta();
+    if (UI.tab === 'settings') renderPanel(true);
+  }
+
+  /* 내보내기 탭을 열 때마다 현재 세이브로 JSON 뷰어를 새로 채운다 */
+  function refreshExportView() {
     UI.exportText = buildSaveJson();
-    UI.exportMsg = '세이브 JSON을 만들었다 — [복사]하거나 [파일로 저장]을 누른다';
-    UI.exportErr = false;
     var ta = $('saveExportText');
-    if (ta) { ta.value = UI.exportText; }
-    renderMsg('exportMsg', UI.exportMsg, false);
-    toast('세이브 JSON 내보내기 완료');
+    if (ta) ta.value = UI.exportText;
+    refreshExportMeta();
+    UI.exportMsg = '';
+    UI.exportErr = false;
+    renderMsg('exportMsg', '', false);
+  }
+
+  /* ----- 실시간 스키마 검증 · 미리보기 ----- */
+  /* normalizeSaveData() 가 원래 JSON 과 달라지게 한 부분(구버전 보정)을 사람이 읽는 문장으로 모은다 */
+  function saveCorrections(raw, d) {
+    var out = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    var defaults = defaultState();
+    var missing = Object.keys(defaults).filter(function (k) {
+      return k !== 'v' && k !== 'savedAt' && (raw[k] === undefined || raw[k] === null);
+    });
+    if (missing.length) out.push('누락 항목 ' + missing.length + '개를 기본값으로 채움 (' + missing.join(', ') + ')');
+
+    if (Array.isArray(raw.companions)) {
+      var legacyLv = 0, patched = 0, dropped = 0;
+      raw.companions.forEach(function (c) {
+        if (!c || !c.uid || !MONSTERS[c.monsterId]) { dropped += 1; return; }
+        if (c.level === undefined && c.lv !== undefined) legacyLv += 1;
+        var lacks = ['shards', 'role', 'baseIntervalMs', 'name'].filter(function (k) { return c[k] === undefined; });
+        if (lacks.length || (c.role !== undefined && !COMP_ROLES[c.role])) patched += 1;
+      });
+      if (legacyLv) out.push('동료 옛 형식(lv → level) ' + legacyLv + '마리 보정');
+      if (patched) out.push('동료 누락 항목(역할·주기·조각·이름) ' + patched + '마리 기본값 보정');
+      if (dropped) out.push('잘못된 동료 항목 ' + dropped + '개 제외');
+    }
+
+    var regionValid = REGIONS.some(function (r) { return r.id === raw.region; });
+    if (raw.region !== undefined && raw.region !== null && !regionValid) out.push('알 수 없는 지역 → 클레이 숲');
+    if (raw.region === undefined || raw.region === null) {
+      var alt = regionOf(d.region);
+      if (alt.id !== 'clay-forest') out.push('층 정보로 지역 보정 → ' + alt.label);
+    }
+    if (raw.currentFloor !== undefined && raw.currentFloor !== null && Math.floor(Number(raw.currentFloor)) !== d.currentFloor) {
+      out.push('층 정보 보정 → ' + regionOf(d.region).label);
+    }
+    if (raw.fxDensity !== undefined && raw.fxDensity !== null && FX_DENSITY_MODES.indexOf(raw.fxDensity) < 0) {
+      out.push('이펙트 밀도 보정 (' + String(raw.fxDensity) + ' → ' + d.fxDensity + ')');
+    }
+    if (Array.isArray(raw.party)) {
+      var uids = d.companions.map(function (c) { return c.uid; });
+      var cleaned = raw.party.filter(function (uid, i, arr) { return arr.indexOf(uid) === i && uids.indexOf(uid) >= 0; });
+      if (cleaned.length !== raw.party.length || raw.party.length > 2) out.push('파티 정리 (' + raw.party.length + ' → ' + d.party.length + '명)');
+    }
+    if (Array.isArray(raw.bag) && raw.bag.length !== d.bag.length) out.push('잘못된 가방 항목 ' + (raw.bag.length - d.bag.length) + '개 제외');
+    if (raw.equipped && typeof raw.equipped === 'object' && !Array.isArray(raw.equipped)) {
+      var eqBad = 0;
+      ['weapon', 'armor'].forEach(function (slot) {
+        var id = raw.equipped[slot];
+        if (id && (!ITEMS[id] || ITEMS[id].type !== slot)) eqBad += 1;
+      });
+      if (eqBad) out.push('잘못된 장비 ' + eqBad + '개 해제');
+    }
+    if (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)) {
+      var st = raw.stats;
+      if (!(Number(st.kills) >= 0) || !(Number(st.captures) >= 0) || !(Number(st.deaths) >= 0)) out.push('전투 통계 보정');
+    }
+    if (Array.isArray(raw.log)) {
+      var kept = raw.log.filter(function (l) { return l && typeof l.t === 'string'; }).length;
+      if (kept !== raw.log.length) out.push('잘못된 로그 ' + (raw.log.length - kept) + '줄 제외');
+      if (kept > LOG_MAX) out.push('로그 최근 ' + LOG_MAX + '줄로 정리 (원래 ' + kept + '줄)');
+    }
+    if (raw.level !== undefined && raw.level !== null && raw.level !== d.level) out.push('레벨 보정 (' + raw.level + ' → ' + d.level + ')');
+    if (raw.gold !== undefined && raw.gold !== null && raw.gold !== d.gold) out.push('골드 보정 (' + raw.gold + ' → ' + d.gold + ')');
+    if (raw.exp !== undefined && raw.exp !== null && raw.exp !== d.exp) out.push('경험치 보정 (' + raw.exp + ' → ' + d.exp + ')');
+    return out;
+  }
+
+  /* JSON 문자열 → { ok, empty, message, norm, preview, corrections } — 화면·세이브는 전혀 건드리지 않는다 */
+  function inspectSaveInput(raw) {
+    var text = String(raw == null ? '' : raw).trim();
+    if (!text) {
+      return { ok: false, empty: true, message: '비어 있다 — 백업 JSON을 붙여넣거나 파일을 선택하세요', norm: null, preview: null, corrections: [] };
+    }
+    var data;
+    try { data = JSON.parse(text); }
+    catch (e) {
+      return { ok: false, empty: false, message: 'JSON 읽기 실패 — 깨진 JSON이다', norm: null, preview: null, corrections: [] };
+    }
+    var res = normalizeSaveData(data);   /* validateSaveData() 를 포함해 검증 → 정규화 */
+    if (!res.ok) {
+      return { ok: false, empty: false, message: res.error, norm: null, preview: null, corrections: [] };
+    }
+    var corrections = saveCorrections(data, res.state);
+    var r = regionOf(res.state.region);
+    return {
+      ok: true, empty: false, message: '', norm: res.state, corrections: corrections,
+      preview: {
+        level: res.state.level,
+        gold: res.state.gold,
+        allies: res.state.companions.length,
+        floor: res.state.currentFloor,
+        floorLabel: r.label,
+        auto: res.state.auto,
+        fx: res.state.fxDensity
+      }
+    };
+  }
+
+  function importPreviewHtml(pv, corrections) {
+    var rows =
+      '<div class="pv-grid">' +
+      '<div class="pv-cell"><span>레벨</span><b id="pvLevel">Lv.' + pv.level + '</b></div>' +
+      '<div class="pv-cell"><span>골드</span><b id="pvGold">' + pv.gold + ' G</b></div>' +
+      '<div class="pv-cell"><span>동료</span><b id="pvAllies">' + pv.allies + '마리</b></div>' +
+      '</div>' +
+      '<div class="pv-floor"><span>현재 층</span><b id="pvFloor">' + escapeHtml(pv.floorLabel) + '</b></div>';
+    var corr;
+    if (!corrections.length) {
+      corr = '<div class="pv-corr none" id="pvCorrections"><span class="pv-badge ok">보정 없음</span>현재 스키마와 같다</div>';
+    } else {
+      corr = '<div class="pv-corr" id="pvCorrections">' +
+        '<div class="pv-corr-head"><span class="pv-badge legacy">구버전 보정 ' + corrections.length + '항목</span>정규화해서 복원한다</div>' +
+        '<ul class="pv-corr-list">' + corrections.map(function (c) { return '<li>' + escapeHtml(c) + '</li>'; }).join('') + '</ul>' +
+        '</div>';
+    }
+    return '<div class="pv-title">복원 미리보기</div>' + rows + corr +
+      '<div class="pv-warn">복원하면 지금 세이브(Lv.' + S.level + ' · ' + S.gold + ' G)가 이 세이브로 바뀐다.</div>';
+  }
+
+  /* 검증 결과를 화면에 반영 — 상태 한 줄 · 요약 미리보기 · [복원 적용] 활성/비활성 */
+  function setImportStatus(info) {
+    UI.importInfo = info;
+    UI.importValid = !!info.ok;
+    UI.importMsg = info.ok ? '유효한 세이브 JSON — 복원할 수 있다' : (info.message || '');
+    UI.importErr = !info.ok && !info.empty;
+    var st = $('importValidate');
+    if (st) {
+      st.textContent = UI.importMsg;
+      st.classList.toggle('ok', !!info.ok);
+      st.classList.toggle('err', UI.importErr);
+    }
+    var pv = $('importPreview');
+    if (pv) {
+      if (info.ok) { pv.innerHTML = importPreviewHtml(info.preview, info.corrections); pv.hidden = false; }
+      else { pv.innerHTML = ''; pv.hidden = true; }
+    }
+    var btn = $('importApplyBtn');
+    if (btn) btn.disabled = !info.ok;   /* 안전장치: 유효한 JSON 일 때만 복원 적용 버튼이 열린다 */
+  }
+
+  function validateImportLive() {
+    var ta = $('saveImportText');
+    var raw = ta ? ta.value : UI.importText;
+    UI.importText = raw;
+    var info = inspectSaveInput(raw);
+    setImportStatus(info);
+    return info;
+  }
+
+  /* ----- 시트 열기 · 탭 전환 · 닫기 (닫기 버튼 · 백드롭 · ESC · 모바일 뒤로가기) ----- */
+  function setSaveTab(tab) {
+    UI.saveTab = SAVE_SHEET_TABS.indexOf(tab) >= 0 ? tab : 'export';
+    var exp = $('sheetExportPane'), imp = $('sheetImportPane');
+    if (exp) exp.hidden = UI.saveTab !== 'export';
+    if (imp) imp.hidden = UI.saveTab !== 'import';
+    var te = $('saveTabExport'), ti = $('saveTabImport');
+    if (te) { te.classList.toggle('is-on', UI.saveTab === 'export'); te.setAttribute('aria-selected', UI.saveTab === 'export' ? 'true' : 'false'); }
+    if (ti) { ti.classList.toggle('is-on', UI.saveTab === 'import'); ti.setAttribute('aria-selected', UI.saveTab === 'import' ? 'true' : 'false'); }
+    if (UI.saveTab === 'export') refreshExportView();
+    var ta = $('saveImportText');
+    if (ta) ta.value = UI.importText;
+    validateImportLive();
+    var body = $('saveSheetBody');
+    if (body) body.scrollTop = 0;
+  }
+
+  function openSaveSheet(tab) {
+    if (UI.saveSheet) { if (tab) setSaveTab(tab); return; }
+    UI.saveSheet = true;
+    UI.saveTab = tab === 'import' ? 'import' : 'export';
+    var back = $('saveSheetBackdrop'), sheet = $('saveSheet');
+    if (back) back.hidden = false;
+    if (sheet) sheet.hidden = false;
+    var app = $('app');
+    if (app) app.classList.add('sheet-open');
+    setSaveTab(UI.saveTab);
+    /* 포커스를 시트로 옮긴다 — 뒤의 패널 버튼이 Space 로 눌리지 않게 */
+    if (sheet && sheet.focus) { try { sheet.focus({ preventScroll: true }); } catch (e) {} }
+    /* 모바일 뒤로가기로 시트만 닫히도록 히스토리 한 칸을 쌓는다 */
+    try {
+      history.pushState({ dsSaveSheet: true }, '');
+      sheetHistoryPushed = true;
+    } catch (e) { sheetHistoryPushed = false; }
+  }
+
+  function closeSaveSheet(fromPop) {
+    if (!UI.saveSheet) return;
+    UI.saveSheet = false;
+    var back = $('saveSheetBackdrop'), sheet = $('saveSheet');
+    if (back) back.hidden = true;
+    if (sheet) sheet.hidden = true;
+    var app = $('app');
+    if (app) app.classList.remove('sheet-open');
+    if (!fromPop && sheetHistoryPushed) {
+      sheetHistoryPushed = false;
+      sheetBackPending = true;
+      try { history.back(); } catch (e) { sheetBackPending = false; }
+    } else {
+      sheetHistoryPushed = false;
+    }
+    if (UI.tab === 'settings') renderPanel(true);
   }
 
   /* 클립보드 API 실패(모바일 웹뷰·인앱) 시 텍스트 영역을 전체 선택해 두고 execCommand('copy') → 그것도 안 되면 직접 복사 안내 */
   function doCopyExport() {
     var ta = $('saveExportText');
     if (!ta || !ta.value) {
-      UI.exportMsg = '먼저 [JSON 내보내기]를 눌러 주세요';
+      UI.exportMsg = '내보낼 세이브가 없다 — 시트를 다시 열어 달라';
       UI.exportErr = true;
       renderMsg('exportMsg', UI.exportMsg, true);
       return;
@@ -1454,6 +1702,7 @@
       try { ok = !!(document.execCommand && document.execCommand('copy')); } catch (e) { ok = false; }
       if (ok) {
         UI.exportMsg = '복사되었다 (텍스트 영역 폴백)';
+        markBackup();
       } else {
         UI.exportMsg = '클립보드를 쓸 수 없다 — 선택된 텍스트 영역을 길게 눌러 직접 복사해 달라';
       }
@@ -1466,8 +1715,9 @@
       navigator.clipboard.writeText(text).then(function () {
         UI.exportMsg = '세이브 JSON을 클립보드에 복사했다';
         UI.exportErr = false;
+        markBackup();
         renderMsg('exportMsg', UI.exportMsg, false);
-        toast('복사 완료');
+        toast('복사 완료 · 최종 백업 ' + fmtClock(UI.backupAt));
       }).catch(fallback);
     } else {
       fallback();
@@ -1496,67 +1746,84 @@
         try { URL.revokeObjectURL(url); } catch (e) {}
       }, 0);
       UI.exportMsg = '세이브 파일을 내려받았다: ' + name;
+      markBackup();
       renderMsg('exportMsg', UI.exportMsg, false);
       toast('세이브 파일 저장: ' + name);
     } catch (e) {
-      UI.exportMsg = '파일 저장을 쓸 수 없다 — [JSON 내보내기] → [복사]를 이용해 달라';
+      UI.exportMsg = '파일 저장을 쓸 수 없다 — [복사]를 이용해 달라';
       UI.exportErr = true;
       renderMsg('exportMsg', UI.exportMsg, true);
       toast('파일 저장 불가 — 텍스트 복사를 이용해 주세요');
     }
   }
 
-  function importFailed(msg) {
-    UI.importMsg = msg;
-    UI.importErr = true;
-    renderMsg('importMsg', msg, true);
-    toast(msg.length > 34 ? msg.slice(0, 32) + '…' : msg);
-    return false;
-  }
-
-  /* 붙여넣은 JSON 문자열을 검증 → 정규화 → 적용. 실패하면 기존 세이브·화면을 전혀 건드리지 않는다. */
+  /* 붙여넣은/파일에서 읽은 JSON 문자열을 검증 → 정규화 → 적용. 실패하면 기존 세이브·화면을 전혀 건드리지 않는다.
+     Ch.06: 바텀시트 [복원 적용] 이 이 공용 함수를 부른다 — 실시간 검증(inspectSaveInput)과 같은 규칙을 다시 확인하는 이중 가드. */
   function importSaveJson(raw) {
-    var text = String(raw == null ? '' : raw).trim();
-    UI.importErr = false;
-    if (!text) return importFailed('붙여넣은 JSON이 비어 있다 — 백업 JSON을 붙여넣어 달라');
-    var data;
-    try { data = JSON.parse(text); }
-    catch (e) { return importFailed('JSON 읽기 실패 — 깨진 JSON이다. 기존 세이브는 그대로 두었다'); }
-    var res = normalizeSaveData(data);
-    if (!res.ok) return importFailed('불러오기 실패 — ' + res.error + '. 기존 세이브는 그대로 두었다');
-    applyState(res.state);
+    var info = inspectSaveInput(raw);
+    if (!info.ok) {
+      setImportStatus(info);
+      return false;
+    }
+    applyState(info.norm);
     resetRuntimeForNewState();
-    UI.importMsg = '불러오기 완료 — Lv.' + S.level + ' · ' + S.gold + ' G · 동료 ' + S.companions.length + '마리';
-    UI.importErr = false;
     UI.exportText = '';
     UI.exportMsg = '';
+    UI.exportErr = false;
+    UI.importText = '';
+    var ta = $('saveImportText');
+    if (ta) ta.value = '';
+    validateImportLive();
     spawn();
     renderAuto();
     renderAll();
     save();
-    renderMsg('importMsg', UI.importMsg, false);
-    toast('세이브 불러오기 완료 — Lv.' + S.level);
+    closeSaveSheet();
+    toast('세이브 복원 완료 — Lv.' + S.level + ' · ' + S.gold + ' G · 동료 ' + S.companions.length + '마리');
     return true;
   }
 
-  function doImportFromTextarea() {
+  function applyImportFromSheet() {
     var ta = $('saveImportText');
-    if (ta) UI.importText = ta.value;
-    importSaveJson(UI.importText);
+    return importSaveJson(ta ? ta.value : UI.importText);
   }
 
   function handleImportFile(file) {
     if (!file) return;
-    if (file.size > 1024 * 200) { importFailed('파일이 너무 크다 — 세이브 JSON(보통 수 KB)을 골라 달라'); return; }
+    if (file.size > 1024 * 200) {
+      setImportStatus({ ok: false, empty: false, message: '파일이 너무 크다 — 세이브 JSON(보통 수 KB)을 골라 달라', norm: null, preview: null, corrections: [] });
+      return;
+    }
     var reader = new FileReader();
     reader.onload = function () {
       UI.importText = String(reader.result || '');
       var ta = $('saveImportText');
       if (ta) ta.value = UI.importText;
-      importSaveJson(UI.importText);
+      validateImportLive();
     };
-    reader.onerror = function () { importFailed('파일을 읽지 못했다. 기존 세이브는 그대로 두었다'); };
+    reader.onerror = function () {
+      setImportStatus({ ok: false, empty: false, message: '파일을 읽지 못했다. 기존 세이브는 그대로 둔다', norm: null, preview: null, corrections: [] });
+    };
     reader.readAsText(file);
+  }
+
+  /* 바텀시트 안 [data-act] 클릭 처리 */
+  function onSaveSheetClick(e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    var act = btn.getAttribute('data-act');
+    if (act === 'copy-export') { doCopyExport(); return; }
+    if (act === 'download') { doDownload(); return; }
+    if (act === 'import-apply') { applyImportFromSheet(); return; }
+    if (act === 'clear-import') {
+      UI.importText = '';
+      var ta = $('saveImportText');
+      if (ta) ta.value = '';
+      var fi = $('saveImportFile');
+      if (fi) fi.value = '';
+      validateImportLive();
+      return;
+    }
   }
 
   /* 초기화 2단계 확인 모달 — window.confirm 대신 앱 안 모달(경고 + 확인 체크 + 2차 확인 버튼) */
@@ -1592,7 +1859,7 @@
     S = defaultState();
     resetRuntimeForNewState();
     UI.exportText = ''; UI.exportMsg = ''; UI.exportErr = false;
-    UI.importText = ''; UI.importMsg = ''; UI.importErr = false;
+    UI.importText = ''; UI.importMsg = ''; UI.importErr = false; UI.importValid = false; UI.importInfo = null;
     pushLog('모든 기록을 지우고 처음부터 시작한다.', 'gold');
     spawn();
     renderAuto();
@@ -1617,17 +1884,7 @@
     if (act === 'save') { save(true); return; }
     if (act === 'reset') { openResetModal(); return; }   /* Ch.05-B: 2단계 확인 모달 */
     if (act === 'fx-density') { setFxDensity(btn.getAttribute('data-density')); return; }
-    if (act === 'export') { doExport(); return; }
-    if (act === 'download') { doDownload(); return; }
-    if (act === 'copy-export') { doCopyExport(); return; }
-    if (act === 'clear-export') {
-      UI.exportText = ''; UI.exportMsg = ''; UI.exportErr = false;
-      var ta = $('saveExportText');
-      if (ta) ta.value = '';
-      renderMsg('exportMsg', '', false);
-      return;
-    }
-    if (act === 'import') { doImportFromTextarea(); return; }
+    if (act === 'open-save-sheet') { openSaveSheet('export'); return; }   /* Ch.06: 백업·복원 바텀시트 */
   }
 
   /* Ch.04-B: 층(지역) 전환 준비 — 이전 전투 대상의 팝업·이펙트·타이머·교전 상태를 모두 비운다 */
@@ -1840,12 +2097,32 @@
     });
     $('captureBtn').addEventListener('click', tryCapture);
     $('panelBody').addEventListener('click', onPanelClick);
-    /* Ch.05-B: 설정 탭 입력칸 — 붙여넣은 JSON을 UI 상태에 보존(자동 갱신으로 패널이 다시 그려져도 남는다) */
-    $('panelBody').addEventListener('input', function (e) {
-      if (e.target && e.target.id === 'saveImportText') UI.importText = e.target.value;
-    });
-    $('panelBody').addEventListener('change', function (e) {
-      if (e.target && e.target.id === 'saveImportFile') handleImportFile(e.target.files && e.target.files[0]);
+    /* Ch.06: 세이브 백업·복원 바텀시트 — 클릭 · 입력(실시간 검증) · 파일 선택 */
+    var saveSheet = $('saveSheet');
+    if (saveSheet) {
+      saveSheet.addEventListener('click', onSaveSheetClick);
+      saveSheet.addEventListener('input', function (e) {
+        if (e.target && e.target.id === 'saveImportText') {
+          UI.importText = e.target.value;
+          validateImportLive();   /* 입력하는 즉시 스키마 검증 → 미리보기 · 버튼 상태 갱신 */
+        }
+      });
+      saveSheet.addEventListener('change', function (e) {
+        if (e.target && e.target.id === 'saveImportFile') handleImportFile(e.target.files && e.target.files[0]);
+      });
+    }
+    var sheetClose = $('saveSheetClose');
+    if (sheetClose) sheetClose.addEventListener('click', function () { closeSaveSheet(); });
+    var sheetBack = $('saveSheetBackdrop');
+    if (sheetBack) sheetBack.addEventListener('click', function (e) { if (e.target === sheetBack) closeSaveSheet(); });
+    var tabExport = $('saveTabExport'), tabImport = $('saveTabImport');
+    if (tabExport) tabExport.addEventListener('click', function () { setSaveTab('export'); });
+    if (tabImport) tabImport.addEventListener('click', function () { setSaveTab('import'); });
+    /* Ch.06: 모바일 뒤로가기 — 시트를 열 때 쌓은 히스토리로 돌아오면 시트만 닫는다 */
+    window.addEventListener('popstate', function () {
+      if (sheetBackPending) { sheetBackPending = false; return; }
+      if (UI.saveSheet) { sheetHistoryPushed = false; closeSaveSheet(true); return; }
+      if (UI.resetModal) closeResetModal();
     });
     /* Ch.05-B: 초기화 2단계 확인 모달 */
     var back = $('modalBackdrop');
@@ -1870,6 +2147,10 @@
         if (e.code === 'Escape') closeResetModal();
         return;
       }
+      if (UI.saveSheet) {
+        if (e.code === 'Escape') closeSaveSheet();
+        return;   /* 시트가 열려 있으면 Space 로 공격하지 않는다 */
+      }
       if (e.code === 'Space') { e.preventDefault(); basicAttack(); }
     });
     document.addEventListener('visibilitychange', function () {
@@ -1887,6 +2168,7 @@
 
   function init() {
     var restored = load();
+    UI.backupAt = readBackupAt();   /* Ch.06: 마지막 백업 시각 불러오기 */
     document.querySelectorAll('[data-icon]').forEach(function (el) {
       el.innerHTML = DS.spriteSvg(el.getAttribute('data-icon'));
     });

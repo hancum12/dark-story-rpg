@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0f0d17">
-<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.05-B)">
-<title>다크 스토리 RPG · Ch.05-B</title>
+<meta name="description" content="다크 스토리 RPG — 2D 도트 방치형·수집형 RPG 웹 프로토타입 (Ch.06)">
+<title>다크 스토리 RPG · Ch.06</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -130,6 +130,7 @@
     <button type="button" class="tab" data-tab="allies"><span class="tab-ico" data-icon="i-heart"></span><span class="tab-txt">동료</span></button>
     <button type="button" class="tab" data-tab="gear"><span class="tab-ico" data-icon="i-shield"></span><span class="tab-txt">장비</span></button>
     <button type="button" class="tab" data-tab="settings"><span class="tab-ico" data-icon="i-gear"></span><span class="tab-txt">설정</span></button>
+    <!-- Ch.06: [설정] 탭이 백업·복원 버튼을 열면 #saveSheet 바텀시트가 올라온다 -->
   </nav>
 
   <!-- Ch.05-B: 초기화 2단계 확인 모달 — window.confirm 대신 앱 안 모달(경고 + 확인 체크 + 2차 확인 버튼) -->
@@ -144,6 +145,47 @@
       </div>
     </div>
   </div>
+
+  <!-- Ch.06: 세이브 백업·복원 바텀시트 — [설정] 탭의 '백업·복원 열기' 로 열린다.
+       내보내기(JSON 뷰어·복사·파일로 저장) / 불러오기(붙여넣기·파일 선택·실시간 검증·미리보기·복원 적용) -->
+  <div id="saveSheetBackdrop" class="sheet-backdrop" hidden></div>
+  <section id="saveSheet" class="save-sheet" role="dialog" aria-modal="true" aria-labelledby="saveSheetTitle" tabindex="-1" hidden>
+    <div class="save-sheet-grip" aria-hidden="true"></div>
+    <div class="save-sheet-head">
+      <span class="save-sheet-title" id="saveSheetTitle">세이브 백업 · 복원</span>
+      <button type="button" class="sheet-close" id="saveSheetClose" aria-label="세이브 백업·복원 닫기">닫기</button>
+    </div>
+    <div class="save-sheet-tabs" role="tablist" aria-label="백업·복원 모드">
+      <button type="button" class="sheet-tab is-on" id="saveTabExport" data-save-tab="export" role="tab" aria-selected="true">내보내기</button>
+      <button type="button" class="sheet-tab" id="saveTabImport" data-save-tab="import" role="tab" aria-selected="false">불러오기(복원)</button>
+    </div>
+    <div class="save-sheet-body" id="saveSheetBody">
+      <!-- 내보내기 탭 -->
+      <div class="save-pane" id="sheetExportPane" data-pane="export">
+        <div class="save-pane-desc">현재 세이브를 JSON으로 내보낸다. 전체를 복사하거나 파일로 저장해 두면 다른 기기·브라우저에서 그대로 복원할 수 있다.</div>
+        <div class="save-current" id="exportMeta">현재 세이브</div>
+        <textarea id="saveExportText" class="save-text sheet-json" readonly aria-label="내보낸 세이브 JSON" placeholder="세이브 JSON이 여기에 표시된다"></textarea>
+        <div class="setrow save-actions">
+          <button class="mini gold" type="button" data-act="copy-export" id="copyExportBtn">복사</button>
+          <button class="mini" type="button" data-act="download" id="downloadExportBtn">파일로 저장</button>
+        </div>
+        <div class="save-msg" id="exportMsg" role="status"></div>
+      </div>
+      <!-- 불러오기(복원) 탭 -->
+      <div class="save-pane" id="sheetImportPane" data-pane="import" hidden>
+        <div class="save-pane-desc">백업해 둔 JSON을 붙여넣거나 파일을 고르세요. 입력하는 즉시 검사하고, <b>유효할 때만</b> 복원 적용 버튼이 열린다.</div>
+        <textarea id="saveImportText" class="save-text sheet-json import" aria-label="불러올 세이브 JSON" placeholder="여기에 백업 JSON을 붙여넣으세요"></textarea>
+        <div class="setrow save-actions">
+          <label class="mini file-btn" id="importFileLabel">파일 선택<input type="file" id="saveImportFile" accept=".json,application/json" hidden></label>
+          <button class="mini" type="button" data-act="clear-import" id="clearImportBtn">지우기</button>
+        </div>
+        <div class="import-status" id="importValidate" role="status">비어 있다 — 백업 JSON을 붙여넣거나 파일을 선택하세요</div>
+        <div class="import-preview" id="importPreview" hidden></div>
+        <button class="btn-apply" type="button" id="importApplyBtn" data-act="import-apply" disabled>복원 적용</button>
+        <div class="import-help">예전 버전(Ch.01~05) 세이브도 빠진 항목을 기본값으로 채우고 미리보기로 확인한 뒤 복원한다. 잘못된 JSON 은 기존 세이브를 건드리지 않는다.</div>
+      </div>
+    </div>
+  </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
 </div>
